@@ -15,6 +15,10 @@ enum ScopeFilter {
     Virtual,
 }
 
+fn parse_up_only(mut args: impl Iterator<Item = String>) -> bool {
+    args.any(|arg| arg == "--up-only")
+}
+
 fn parse_scope(mut args: impl Iterator<Item = String>) -> ScopeFilter {
     args.find_map(|arg| match arg.strip_prefix("--scope=") {
         Some("physical") => Some(ScopeFilter::Physical),
@@ -25,9 +29,14 @@ fn parse_scope(mut args: impl Iterator<Item = String>) -> ScopeFilter {
     .unwrap_or(ScopeFilter::All)
 }
 
-fn filter_snapshot(snapshot: Vec<InterfaceCounters>, scope: ScopeFilter) -> Vec<InterfaceCounters> {
+fn filter_snapshot(
+    snapshot: Vec<InterfaceCounters>,
+    scope: ScopeFilter,
+    up_only: bool,
+) -> Vec<InterfaceCounters> {
     snapshot
         .into_iter()
+        .filter(|interface| (up_only && interface.is_up) || !up_only)
         .filter(|interface| match scope {
             ScopeFilter::All => true,
             ScopeFilter::Physical => interface.scope == TrafficScope::PhysicalInterface,
@@ -81,6 +90,7 @@ fn main() -> Result<()> {
     let interval = parse_interval_ms(args.iter().cloned());
     let once = parse_once(args.iter().cloned());
     let scope = parse_scope(args.iter().cloned());
+    let up_only = parse_up_only(args.iter().cloned());
     let output_path = parse_output_path(args.iter().cloned());
     let max_output_bytes = parse_max_output_bytes(args.iter().cloned());
     let mut output = output_path
@@ -94,7 +104,7 @@ fn main() -> Result<()> {
     eprintln!("traffic PoC-01: Windows interface counters (Ctrl+C to stop)");
     let mut tracker = RateTracker::new();
     loop {
-        let snapshot = filter_snapshot(traffic_windows::snapshot()?, scope);
+        let snapshot = filter_snapshot(traffic_windows::snapshot()?, scope, up_only);
         let enriched = tracker.update(snapshot, std::time::Instant::now());
         let json = serde_json::to_string(&enriched)?;
         write_snapshot(&mut output, &json)?;
@@ -112,10 +122,18 @@ fn main() -> Result<()> {
 mod cli_tests {
     use super::{
         filter_snapshot, parse_interval_ms, parse_max_output_bytes, parse_once, parse_output_path,
-        parse_scope, ScopeFilter,
+        parse_scope, parse_up_only, ScopeFilter,
     };
     use std::path::PathBuf;
     use traffic_common::{InterfaceCounters, TrafficScope};
+
+    #[test]
+    fn parses_up_only_flag() {
+        assert!(parse_up_only(vec!["--up-only".to_owned()].into_iter()));
+        assert!(!parse_up_only(
+            vec!["--scope=physical".to_owned()].into_iter()
+        ));
+    }
 
     #[test]
     fn parses_scope_filter() {
@@ -151,7 +169,11 @@ mod cli_tests {
             rx_bytes: 3,
             tx_bytes: 4,
         };
-        let filtered = filter_snapshot(vec![physical, virtual_interface], ScopeFilter::Physical);
+        let filtered = filter_snapshot(
+            vec![physical, virtual_interface],
+            ScopeFilter::Physical,
+            false,
+        );
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].interface_id, "physical");
     }

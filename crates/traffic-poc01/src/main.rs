@@ -1,4 +1,5 @@
 use anyhow::Result;
+use serde::Deserialize;
 use std::{
     io::{self, Write},
     path::PathBuf,
@@ -13,6 +14,16 @@ enum ScopeFilter {
     All,
     Physical,
     Virtual,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct PocConfig {
+    interval_ms: Option<u64>,
+    once: Option<bool>,
+    output: Option<PathBuf>,
+    max_output_bytes: Option<u64>,
+    scope: Option<String>,
+    up_only: Option<bool>,
 }
 
 fn parse_up_only(mut args: impl Iterator<Item = String>) -> bool {
@@ -34,6 +45,7 @@ fn print_help() {
     println!("Usage: traffic-poc01 [OPTIONS]");
     println!();
     println!("Options:");
+    println!("  --config=PATH                       Load JSON configuration");
     println!("  --interval-ms=MS                    Sampling interval (default: 1000)");
     println!("  --once                              Collect one snapshot and exit");
     println!("  --output=PATH                       Write JSONL to a file");
@@ -44,14 +56,36 @@ fn print_help() {
     println!("  -V, --version                       Show version");
 }
 
-fn parse_scope(mut args: impl Iterator<Item = String>) -> ScopeFilter {
-    args.find_map(|arg| match arg.strip_prefix("--scope=") {
-        Some("physical") => Some(ScopeFilter::Physical),
-        Some("virtual") => Some(ScopeFilter::Virtual),
-        Some("all") => Some(ScopeFilter::All),
+fn parse_config_path(mut args: impl Iterator<Item = String>) -> Option<PathBuf> {
+    args.find_map(|arg| arg.strip_prefix("--config=").map(PathBuf::from))
+        .filter(|path| !path.as_os_str().is_empty())
+}
+
+fn load_config(path: &PathBuf) -> Result<PocConfig> {
+    let content = std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(&content)?)
+}
+
+fn parse_scope_value(value: &str) -> Option<ScopeFilter> {
+    match value {
+        "physical" => Some(ScopeFilter::Physical),
+        "virtual" => Some(ScopeFilter::Virtual),
+        "all" => Some(ScopeFilter::All),
         _ => None,
+    }
+}
+
+fn parse_scope_override(mut args: impl Iterator<Item = String>) -> Option<ScopeFilter> {
+    args.find_map(|arg| arg.strip_prefix("--scope=").and_then(parse_scope_value))
+}
+
+fn parse_interval_override(args: impl Iterator<Item = String>) -> Option<u64> {
+    args.filter_map(|arg| {
+        arg.strip_prefix("--interval-ms=")
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|value| *value > 0)
     })
-    .unwrap_or(ScopeFilter::All)
+    .next()
 }
 
 fn filter_snapshot(
@@ -68,16 +102,6 @@ fn filter_snapshot(
             ScopeFilter::Virtual => interface.scope == TrafficScope::VirtualInterface,
         })
         .collect()
-}
-
-fn parse_interval_ms(args: impl Iterator<Item = String>) -> u64 {
-    args.filter_map(|arg| {
-        arg.strip_prefix("--interval-ms=")
-            .and_then(|value| value.parse::<u64>().ok())
-            .filter(|value| *value > 0)
-    })
-    .next()
-    .unwrap_or(1_000)
 }
 
 fn parse_once(mut args: impl Iterator<Item = String>) -> bool {
@@ -120,12 +144,20 @@ fn main() -> Result<()> {
         println!("{}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    let interval = parse_interval_ms(args.iter().cloned());
-    let once = parse_once(args.iter().cloned());
-    let scope = parse_scope(args.iter().cloned());
-    let up_only = parse_up_only(args.iter().cloned());
-    let output_path = parse_output_path(args.iter().cloned());
-    let max_output_bytes = parse_max_output_bytes(args.iter().cloned());
+    let config = parse_config_path(args.iter().cloned())
+        .map(|path| load_config(&path))
+        .transpose()?
+        .unwrap_or_default();
+    let interval = parse_interval_override(args.iter().cloned())
+        .or(config.interval_ms)
+        .unwrap_or(1_000);
+    let once = parse_once(args.iter().cloned()) || config.once.unwrap_or(false);
+    let scope = parse_scope_override(args.iter().cloned())
+        .or_else(|| config.scope.as_deref().and_then(parse_scope_value))
+        .unwrap_or(ScopeFilter::All);
+    let up_only = parse_up_only(args.iter().cloned()) || config.up_only.unwrap_or(false);
+    let output_path = parse_output_path(args.iter().cloned()).or(config.output);
+    let max_output_bytes = parse_max_output_bytes(args.iter().cloned()).or(config.max_output_bytes);
     let mut output = output_path
         .map(|path| JsonlWriter::open(path, max_output_bytes))
         .transpose()?;
@@ -154,11 +186,28 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod cli_tests {
     use super::{
-        filter_snapshot, parse_help, parse_interval_ms, parse_max_output_bytes, parse_once,
-        parse_output_path, parse_scope, parse_up_only, parse_version, ScopeFilter,
+        filter_snapshot, parse_config_path, parse_help, parse_interval_override,
+        parse_max_output_bytes, parse_once, parse_output_path, parse_scope_override, parse_up_only,
+        parse_version, ScopeFilter,
     };
     use std::path::PathBuf;
     use traffic_common::{InterfaceCounters, TrafficScope};
+
+    #[test]
+    fn parses_config_path() {
+        assert_eq!(
+            parse_config_path(vec!["--config=settings.json".to_owned()].into_iter()),
+            Some(PathBuf::from("settings.json"))
+        );
+    }
+
+    #[test]
+    fn parses_scope_override() {
+        assert_eq!(
+            parse_scope_override(vec!["--scope=physical".to_owned()].into_iter()),
+            Some(ScopeFilter::Physical)
+        );
+    }
 
     #[test]
     fn parses_help_and_version_flags() {
@@ -179,16 +228,16 @@ mod cli_tests {
     #[test]
     fn parses_scope_filter() {
         assert_eq!(
-            parse_scope(vec!["--scope=physical".to_owned()].into_iter()),
-            ScopeFilter::Physical
+            parse_scope_override(vec!["--scope=physical".to_owned()].into_iter()),
+            Some(ScopeFilter::Physical)
         );
         assert_eq!(
-            parse_scope(vec!["--scope=virtual".to_owned()].into_iter()),
-            ScopeFilter::Virtual
+            parse_scope_override(vec!["--scope=virtual".to_owned()].into_iter()),
+            Some(ScopeFilter::Virtual)
         );
         assert_eq!(
-            parse_scope(vec!["--scope=unknown".to_owned()].into_iter()),
-            ScopeFilter::All
+            parse_scope_override(vec!["--scope=unknown".to_owned()].into_iter()),
+            None
         );
     }
 
@@ -222,13 +271,13 @@ mod cli_tests {
     #[test]
     fn accepts_positive_interval() {
         let args = vec!["--interval-ms=250".to_owned()].into_iter();
-        assert_eq!(parse_interval_ms(args), 250);
+        assert_eq!(parse_interval_override(args), Some(250));
     }
 
     #[test]
     fn rejects_non_positive_or_invalid_intervals() {
         let args = vec!["--interval-ms=0".to_owned(), "--interval-ms=bad".to_owned()].into_iter();
-        assert_eq!(parse_interval_ms(args), 1_000);
+        assert_eq!(parse_interval_override(args), None);
     }
 
     #[test]

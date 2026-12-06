@@ -62,3 +62,22 @@ Show PoC-01 options:
 ```powershell
 cargo run -p traffic-poc01 -- --help
 ```
+
+Load PoC-01 defaults from a JSON configuration file:
+
+```json
+{
+  "interval_ms": 1000,
+  "once": false,
+  "output": "traffic.jsonl",
+  "max_output_bytes": 10485760,
+  "scope": "physical",
+  "up_only": true
+}
+```
+
+```powershell
+cargo run -p traffic-poc01 -- --config=traffic-monitor.json
+```
+
+Command-line options override values loaded from the configuration file.

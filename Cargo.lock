@@ -199,6 +199,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "ctrlc",
+ "serde",
  "serde_json",
  "traffic-common",
  "traffic-store",

@@ -102,6 +102,15 @@ jobs:
           .\scripts\install-release.ps1 -Action uninstall -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
           if (Test-Path -LiteralPath (Join-Path $target "traffic-poc01.exe")) { throw "collector was not uninstalled" }
           if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-monitor.json"))) { throw "config was not preserved" }
+          Set-Content -LiteralPath (Join-Path $target "traffic.jsonl") -Value '{"snapshot":true}'
+          if (-not (Test-Path -LiteralPath (Join-Path $target "traffic.jsonl"))) { throw "history fixture was not created" }
+          .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask
+          .\scripts\install-release.ps1 -Action uninstall -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
+          if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-monitor.json"))) { throw "config was not preserved after reinstall" }
+          if (-not (Test-Path -LiteralPath (Join-Path $target "traffic.jsonl"))) { throw "history was not preserved" }
+          .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask
+          .\scripts\install-release.ps1 -Action uninstall -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask -RemoveData
+          if (Test-Path -LiteralPath $target) { throw "installation data was not removed" }
       - name: Verify installer rollback on invalid config
         shell: pwsh
         run: |

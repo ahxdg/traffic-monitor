@@ -89,6 +89,23 @@ jobs:
           & (Join-Path $source "traffic-poc01.exe") --validate-config --config=$config
           if ($LASTEXITCODE -ne 0) { throw "release configuration validation failed" }
           Write-Output "validated release binaries: collector=$($collectorVersion -join ' '), query=$($queryVersion -join ' ')"
+      - name: Verify release version consistency
+        shell: pwsh
+        run: |
+          $versionLine = Get-Content -LiteralPath Cargo.toml | Where-Object { $_ -match '^version\s*=\s*"([^"]+)"' } | Select-Object -First 1
+          if ($versionLine -notmatch '^version\s*=\s*"([^"]+)"') { throw "workspace version not found" }
+          $version = $Matches[1]
+          $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
+          $expectedName = "traffic-monitor-$version-windows-x64.zip"
+          if ($archive.Name -ne $expectedName) { throw "archive version mismatch: expected $expectedName, got $($archive.Name)" }
+          $source = Join-Path $env:RUNNER_TEMP "traffic-monitor-version-package"
+          if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
+          $collectorVersion = (& (Join-Path $source "traffic-poc01.exe") --version) -join " "
+          $queryVersion = (& (Join-Path $source "traffic-query.exe") --version) -join " "
+          if ($collectorVersion -notmatch [regex]::Escape($version)) { throw "collector version mismatch: $collectorVersion" }
+          if ($queryVersion -notmatch [regex]::Escape($version)) { throw "query version mismatch: $queryVersion" }
+          Write-Output "verified release version $version"
       - name: Validate scheduled task dry run
         shell: pwsh
         run: |

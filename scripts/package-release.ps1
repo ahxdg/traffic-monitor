@@ -19,6 +19,10 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     $Version = $Matches[1]
 }
 $version = $Version.TrimStart('v')
+$workspaceVersionLine = Get-Content -LiteralPath (Join-Path $repoRoot 'Cargo.toml') | Where-Object { $_ -match '^version\s*=\s*"([^"]+)"' } | Select-Object -First 1
+if ($workspaceVersionLine -notmatch '^version\s*=\s*"([^"]+)"') { throw 'unable to determine workspace version' }
+$workspaceVersion = $Matches[1]
+if ($version -ne $workspaceVersion) { throw "package version $version does not match workspace version $workspaceVersion" }
 if ([string]::IsNullOrWhiteSpace($version)) {
     throw "version must not be empty"
 }

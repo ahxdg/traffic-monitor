@@ -24,6 +24,14 @@ jobs:
           cargo test --workspace
           cargo check
 
+      - name: Verify tag version
+        shell: pwsh
+        run: |
+          $tagVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+          $versionLine = Get-Content -LiteralPath Cargo.toml | Where-Object { $_ -match '^version\s*=\s*"([^"]+)"' } | Select-Object -First 1
+          if ($versionLine -notmatch '^version\s*=\s*"([^"]+)"') { throw "workspace version not found" }
+          $workspaceVersion = $Matches[1]
+          if ($tagVersion -ne $workspaceVersion) { throw "tag version $tagVersion does not match workspace version $workspaceVersion" }
       - name: Package release
         shell: pwsh
         run: |

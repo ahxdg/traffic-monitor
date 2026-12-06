@@ -18,6 +18,10 @@ fn parse_interval_ms(args: impl Iterator<Item = String>) -> u64 {
     .unwrap_or(1_000)
 }
 
+fn parse_once(mut args: impl Iterator<Item = String>) -> bool {
+    args.any(|arg| arg == "--once")
+}
+
 fn parse_output_path(mut args: impl Iterator<Item = String>) -> Option<PathBuf> {
     args.find_map(|arg| arg.strip_prefix("--output=").map(PathBuf::from))
         .filter(|path| !path.as_os_str().is_empty())
@@ -52,6 +56,7 @@ fn write_snapshot(output: &mut Option<File>, json: &str) -> Result<()> {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let interval = parse_interval_ms(args.iter().cloned());
+    let once = parse_once(args.iter().cloned());
     let mut output = open_output(parse_output_path(args.iter().cloned()))?;
     let (shutdown_tx, shutdown_rx) = mpsc::channel();
     ctrlc::set_handler(move || {
@@ -65,9 +70,10 @@ fn main() -> Result<()> {
         let enriched = tracker.update(snapshot, std::time::Instant::now());
         let json = serde_json::to_string(&enriched)?;
         write_snapshot(&mut output, &json)?;
-        if shutdown_rx
-            .recv_timeout(Duration::from_millis(interval))
-            .is_ok()
+        if once
+            || shutdown_rx
+                .recv_timeout(Duration::from_millis(interval))
+                .is_ok()
         {
             break;
         }
@@ -76,7 +82,7 @@ fn main() -> Result<()> {
 }
 #[cfg(test)]
 mod cli_tests {
-    use super::{parse_interval_ms, parse_output_path};
+    use super::{parse_interval_ms, parse_once, parse_output_path};
     use std::path::PathBuf;
 
     #[test]
@@ -89,6 +95,14 @@ mod cli_tests {
     fn rejects_non_positive_or_invalid_intervals() {
         let args = vec!["--interval-ms=0".to_owned(), "--interval-ms=bad".to_owned()].into_iter();
         assert_eq!(parse_interval_ms(args), 1_000);
+    }
+
+    #[test]
+    fn recognizes_once_flag() {
+        assert!(parse_once(vec!["--once".to_owned()].into_iter()));
+        assert!(!parse_once(
+            vec!["--interval-ms=100".to_owned()].into_iter()
+        ));
     }
 
     #[test]

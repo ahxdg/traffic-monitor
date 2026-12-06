@@ -28,6 +28,14 @@ pub struct InterfaceSample {
     pub counter_rollback: bool,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct TrafficSnapshot {
+    pub interfaces: Vec<InterfaceSample>,
+    pub total_rx_bytes_per_sec: Option<f64>,
+    pub total_tx_bytes_per_sec: Option<f64>,
+    pub counter_rollback: bool,
+}
+
 #[derive(Debug)]
 struct PreviousSample {
     counters: InterfaceCounters,
@@ -48,8 +56,8 @@ impl RateTracker {
         &mut self,
         snapshot: Vec<InterfaceCounters>,
         observed_at: Instant,
-    ) -> Vec<InterfaceSample> {
-        snapshot
+    ) -> TrafficSnapshot {
+        let interfaces: Vec<InterfaceSample> = snapshot
             .into_iter()
             .map(|counters| {
                 let previous_sample = self.previous.get(&counters.interface_id);
@@ -95,7 +103,24 @@ impl RateTracker {
                     counter_rollback,
                 }
             })
-            .collect()
+            .collect();
+
+        let total_rx_bytes_per_sec = interfaces
+            .iter()
+            .filter_map(|sample| sample.rx_bytes_per_sec)
+            .reduce(|total, rate| total + rate);
+        let total_tx_bytes_per_sec = interfaces
+            .iter()
+            .filter_map(|sample| sample.tx_bytes_per_sec)
+            .reduce(|total, rate| total + rate);
+        let counter_rollback = interfaces.iter().any(|sample| sample.counter_rollback);
+
+        TrafficSnapshot {
+            interfaces,
+            total_rx_bytes_per_sec,
+            total_tx_bytes_per_sec,
+            counter_rollback,
+        }
     }
 }
 
@@ -122,9 +147,12 @@ mod tests {
         tracker.update(vec![counters(1_000, 2_000)], start);
         let samples = tracker.update(vec![counters(1_100, 2_200)], start + Duration::from_secs(2));
 
-        assert_eq!(samples[0].rx_bytes_per_sec, Some(50.0));
-        assert_eq!(samples[0].tx_bytes_per_sec, Some(100.0));
-        assert!(!samples[0].counter_rollback);
+        assert_eq!(samples.interfaces[0].rx_bytes_per_sec, Some(50.0));
+        assert_eq!(samples.interfaces[0].tx_bytes_per_sec, Some(100.0));
+        assert!(!samples.interfaces[0].counter_rollback);
+        assert_eq!(samples.total_rx_bytes_per_sec, Some(50.0));
+        assert_eq!(samples.total_tx_bytes_per_sec, Some(100.0));
+        assert!(!samples.counter_rollback);
     }
 
     #[test]
@@ -134,10 +162,11 @@ mod tests {
         tracker.update(vec![counters(1_000, 2_000)], start);
         let samples = tracker.update(vec![counters(900, 1_900)], start + Duration::from_secs(1));
 
-        assert_eq!(samples[0].rx_bytes_per_sec, None);
-        assert_eq!(samples[0].tx_bytes_per_sec, None);
-        assert!(samples[0].rx_counter_rollback);
-        assert!(samples[0].tx_counter_rollback);
-        assert!(samples[0].counter_rollback);
+        assert_eq!(samples.interfaces[0].rx_bytes_per_sec, None);
+        assert_eq!(samples.interfaces[0].tx_bytes_per_sec, None);
+        assert!(samples.interfaces[0].rx_counter_rollback);
+        assert!(samples.interfaces[0].tx_counter_rollback);
+        assert!(samples.interfaces[0].counter_rollback);
+        assert!(samples.counter_rollback);
     }
 }

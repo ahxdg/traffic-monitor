@@ -25,7 +25,7 @@ if ($manifest.archive -ne [IO.Path]::GetFileName($ArchivePath)) {
 if ($manifest.sha256.ToLowerInvariant() -ne $actualHash) {
     throw "release manifest checksum mismatch"
 }
-if ($manifest.schema -ne 1 -or [string]::IsNullOrWhiteSpace($manifest.version) -or $manifest.platform -ne 'windows-x64' -or ($manifest.source_commit -notmatch '^(unknown|[0-9a-f]{40})$') -or [string]::IsNullOrWhiteSpace($manifest.rustc)) {
+if ($manifest.schema -ne 1 -or [string]::IsNullOrWhiteSpace($manifest.version) -or $manifest.platform -ne 'windows-x64' -or ($manifest.source_commit -notmatch '^(unknown|[0-9a-f]{40})$') -or [string]::IsNullOrWhiteSpace($manifest.rustc) -or ($manifest.cargo_lock_sha256 -notmatch '^(unknown|[0-9a-f]{64})$')) {
     throw "release manifest metadata is invalid"
 }
 if (-not (Test-Path -LiteralPath $ArchivePath -PathType Leaf)) {

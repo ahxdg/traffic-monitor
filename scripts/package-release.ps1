@@ -28,6 +28,8 @@ if ($LASTEXITCODE -ne 0 -or $sourceCommit -notmatch '^[0-9a-f]{40}$') { $sourceC
 $rustcExecutable = Join-Path (Split-Path $cargo) 'rustc.exe'
 $rustcVersion = (& $rustcExecutable --version 2>$null).Trim()
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($rustcVersion)) { $rustcVersion = 'unknown' }
+$cargoLockPath = Join-Path $repoRoot 'Cargo.lock'
+$cargoLockHash = if (Test-Path -LiteralPath $cargoLockPath -PathType Leaf) { (Get-FileHash -LiteralPath $cargoLockPath -Algorithm SHA256).Hash.ToLowerInvariant() } else { 'unknown' }
 if ([IO.Path]::IsPathRooted($OutputDirectory)) {
     $distRoot = [IO.Path]::GetFullPath($OutputDirectory)
 } else {
@@ -62,6 +64,7 @@ $manifestObject = [ordered]@{
     version = $version
     source_commit = $sourceCommit
     rustc = $rustcVersion
+    cargo_lock_sha256 = $cargoLockHash
     platform = 'windows-x64'
     archive = [IO.Path]::GetFileName($archive)
     sha256 = $hash

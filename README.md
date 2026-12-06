@@ -38,3 +38,9 @@ Filter by an inclusive Unix millisecond timestamp range before applying `--limit
 ```powershell
 cargo run -p traffic-query -- --input=traffic.jsonl --from-unix-ms=1700000000000 --to-unix-ms=1700003600000 --limit=100 --summary
 ```
+
+Filter snapshots to one interface and recompute its rates:
+
+```powershell
+cargo run -p traffic-query -- --input=traffic.jsonl --interface-id=ethernet-1 --summary
+```

@@ -38,6 +38,39 @@ fn parse_timestamp(args: impl Iterator<Item = String>, prefix: &str) -> Option<u
     .next()
 }
 
+fn parse_interface_id(args: impl Iterator<Item = String>) -> Option<String> {
+    args.filter_map(|arg| {
+        arg.strip_prefix("--interface-id=")
+            .map(str::to_owned)
+            .filter(|value| !value.is_empty())
+    })
+    .next()
+}
+
+fn filter_interface(snapshot: TrafficSnapshot, interface_id: &str) -> TrafficSnapshot {
+    let interfaces: Vec<_> = snapshot
+        .interfaces
+        .into_iter()
+        .filter(|sample| sample.counters.interface_id == interface_id)
+        .collect();
+    let total_rx_bytes_per_sec = interfaces
+        .iter()
+        .filter_map(|sample| sample.rx_bytes_per_sec)
+        .reduce(|total, rate| total + rate);
+    let total_tx_bytes_per_sec = interfaces
+        .iter()
+        .filter_map(|sample| sample.tx_bytes_per_sec)
+        .reduce(|total, rate| total + rate);
+    let counter_rollback = interfaces.iter().any(|sample| sample.counter_rollback);
+    TrafficSnapshot {
+        observed_at_unix_ms: snapshot.observed_at_unix_ms,
+        interfaces,
+        total_rx_bytes_per_sec,
+        total_tx_bytes_per_sec,
+        counter_rollback,
+    }
+}
+
 fn summarize(snapshots: &[TrafficSnapshot]) -> HistorySummary {
     HistorySummary {
         snapshot_count: snapshots.len(),
@@ -69,6 +102,7 @@ fn main() -> Result<()> {
     let limit = parse_limit(args.iter().cloned());
     let from_unix_ms = parse_timestamp(args.iter().cloned(), "--from-unix-ms=");
     let to_unix_ms = parse_timestamp(args.iter().cloned(), "--to-unix-ms=");
+    let interface_id = parse_interface_id(args.iter().cloned());
     if let (Some(from), Some(to)) = (from_unix_ms, to_unix_ms) {
         if from > to {
             return Err(anyhow::anyhow!(
@@ -82,6 +116,12 @@ fn main() -> Result<()> {
         from_unix_ms.is_none_or(|from| snapshot.observed_at_unix_ms >= from)
             && to_unix_ms.is_none_or(|to| snapshot.observed_at_unix_ms <= to)
     });
+    if let Some(interface_id) = interface_id {
+        snapshots = snapshots
+            .into_iter()
+            .map(|snapshot| filter_interface(snapshot, &interface_id))
+            .collect();
+    }
     if let Some(limit) = limit {
         let start = snapshots.len().saturating_sub(limit);
         snapshots = snapshots.split_off(start);
@@ -97,7 +137,8 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_input, parse_limit, parse_summary, parse_timestamp, summarize, TrafficSnapshot,
+        parse_input, parse_interface_id, parse_limit, parse_summary, parse_timestamp, summarize,
+        TrafficSnapshot,
     };
     use traffic_common::{InterfaceCounters, InterfaceSample, TrafficScope};
 
@@ -128,6 +169,51 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn parses_interface_id() {
+        assert_eq!(
+            parse_interface_id(vec!["--interface-id=ethernet-1".to_owned()].into_iter()),
+            Some("ethernet-1".to_owned())
+        );
+        assert_eq!(
+            parse_interface_id(vec!["--interface-id=".to_owned()].into_iter()),
+            None
+        );
+    }
+
+    #[test]
+    fn filters_interface_and_recomputes_totals() {
+        let mut snapshot = TrafficSnapshot {
+            observed_at_unix_ms: 10,
+            interfaces: Vec::new(),
+            total_rx_bytes_per_sec: Some(99.0),
+            total_tx_bytes_per_sec: Some(99.0),
+            counter_rollback: true,
+        };
+        for (id, rx, tx) in [("keep", 3.0, 4.0), ("drop", 5.0, 6.0)] {
+            snapshot.interfaces.push(InterfaceSample {
+                counters: InterfaceCounters {
+                    interface_id: id.to_owned(),
+                    name: id.to_owned(),
+                    scope: TrafficScope::PhysicalInterface,
+                    is_up: true,
+                    rx_bytes: 1,
+                    tx_bytes: 2,
+                },
+                rx_bytes_per_sec: Some(rx),
+                tx_bytes_per_sec: Some(tx),
+                rx_counter_rollback: false,
+                tx_counter_rollback: false,
+                counter_rollback: false,
+            });
+        }
+        let filtered = super::filter_interface(snapshot, "keep");
+        assert_eq!(filtered.interfaces.len(), 1);
+        assert_eq!(filtered.total_rx_bytes_per_sec, Some(3.0));
+        assert_eq!(filtered.total_tx_bytes_per_sec, Some(4.0));
+        assert!(!filtered.counter_rollback);
     }
 
     #[test]

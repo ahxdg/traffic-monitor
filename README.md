@@ -131,7 +131,7 @@ powershell -ExecutionPolicy Bypass -File .\install-release.ps1 -Action uninstall
 powershell -ExecutionPolicy Bypass -File .\install-release.ps1 -Action uninstall -RemoveData
 ```
 
-Add `-NoStart` to defer the first task run, or choose another `-TaskName` for a second instance. Uninstall preserves `traffic-monitor.json` and JSONL history unless `-RemoveData` is specified.
+The installer validates the copied configuration before creating the task. Add `-NoStart` to defer the first task run, or choose another `-TaskName` for a second instance. Uninstall preserves `traffic-monitor.json` and JSONL history unless `-RemoveData` is specified.
 
 ## Windows startup deployment
 

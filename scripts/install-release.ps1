@@ -51,6 +51,8 @@ switch ($Action) {
             if (-not (Test-Path -LiteralPath $config)) {
                 Copy-Item -LiteralPath (Join-Path $source 'traffic-monitor.example.json') -Destination $config
             }
+            & $collector --validate-config --config=$config
+            if ($LASTEXITCODE -ne 0) { throw "configuration validation failed with exit code $LASTEXITCODE" }
             if (-not $SkipTask) { Invoke-TaskScript -TaskAction install }
             Write-Output "installed traffic-monitor to $destination"
         }

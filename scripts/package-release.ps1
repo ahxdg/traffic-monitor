@@ -30,6 +30,7 @@ if ([IO.Path]::IsPathRooted($OutputDirectory)) {
 }
 $staging = Join-Path $distRoot $packageName
 $archive = Join-Path $distRoot "$packageName.zip"
+$checksum = "$archive.sha256"
 
 & $cargo build --workspace --release
 if ($LASTEXITCODE -ne 0) {
@@ -48,4 +49,7 @@ if (Test-Path -LiteralPath $archive) {
     Remove-Item -LiteralPath $archive -Force
 }
 Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $archive -CompressionLevel Optimal
+$hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -LiteralPath $checksum -Value "$hash  $([IO.Path]::GetFileName($archive))"
 Write-Output "created $archive"
+Write-Output "created $checksum"

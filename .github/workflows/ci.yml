@@ -186,5 +186,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: traffic-monitor-windows-x64
-          path: dist/*.zip
+          path: dist/*
           if-no-files-found: error

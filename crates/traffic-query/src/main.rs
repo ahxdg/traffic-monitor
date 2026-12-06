@@ -16,6 +16,28 @@ fn parse_summary(mut args: impl Iterator<Item = String>) -> bool {
     args.any(|arg| arg == "--summary")
 }
 
+fn parse_input(args: impl Iterator<Item = String>) -> Option<String> {
+    args.filter_map(|arg| arg.strip_prefix("--input=").map(str::to_owned))
+        .find(|path| !path.is_empty())
+}
+
+fn parse_limit(args: impl Iterator<Item = String>) -> Option<usize> {
+    args.filter_map(|arg| {
+        arg.strip_prefix("--limit=")
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|value| *value > 0)
+    })
+    .next()
+}
+
+fn parse_timestamp(args: impl Iterator<Item = String>, prefix: &str) -> Option<u64> {
+    args.filter_map(|arg| {
+        arg.strip_prefix(prefix)
+            .and_then(|value| value.parse::<u64>().ok())
+    })
+    .next()
+}
+
 fn summarize(snapshots: &[TrafficSnapshot]) -> HistorySummary {
     HistorySummary {
         snapshot_count: snapshots.len(),
@@ -39,27 +61,27 @@ fn summarize(snapshots: &[TrafficSnapshot]) -> HistorySummary {
             .count(),
     }
 }
-fn parse_input(args: impl Iterator<Item = String>) -> Option<String> {
-    args.filter_map(|arg| arg.strip_prefix("--input=").map(str::to_owned))
-        .find(|path| !path.is_empty())
-}
-
-fn parse_limit(args: impl Iterator<Item = String>) -> Option<usize> {
-    args.filter_map(|arg| {
-        arg.strip_prefix("--limit=")
-            .and_then(|value| value.parse::<usize>().ok())
-            .filter(|value| *value > 0)
-    })
-    .next()
-}
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let input = parse_input(args.iter().cloned())
         .ok_or_else(|| anyhow::anyhow!("missing required --input=PATH argument"))?;
     let limit = parse_limit(args.iter().cloned());
+    let from_unix_ms = parse_timestamp(args.iter().cloned(), "--from-unix-ms=");
+    let to_unix_ms = parse_timestamp(args.iter().cloned(), "--to-unix-ms=");
+    if let (Some(from), Some(to)) = (from_unix_ms, to_unix_ms) {
+        if from > to {
+            return Err(anyhow::anyhow!(
+                "--from-unix-ms must not be greater than --to-unix-ms"
+            ));
+        }
+    }
     let summary = parse_summary(args.iter().cloned());
     let mut snapshots: Vec<TrafficSnapshot> = traffic_store::read_jsonl(input)?;
+    snapshots.retain(|snapshot| {
+        from_unix_ms.is_none_or(|from| snapshot.observed_at_unix_ms >= from)
+            && to_unix_ms.is_none_or(|to| snapshot.observed_at_unix_ms <= to)
+    });
     if let Some(limit) = limit {
         let start = snapshots.len().saturating_sub(limit);
         snapshots = snapshots.split_off(start);
@@ -74,13 +96,38 @@ fn main() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_input, parse_limit, parse_summary, summarize, TrafficSnapshot};
+    use super::{
+        parse_input, parse_limit, parse_summary, parse_timestamp, summarize, TrafficSnapshot,
+    };
     use traffic_common::{InterfaceCounters, InterfaceSample, TrafficScope};
 
     #[test]
     fn parses_summary_flag() {
         assert!(parse_summary(vec!["--summary".to_owned()].into_iter()));
         assert!(!parse_summary(vec!["--limit=2".to_owned()].into_iter()));
+    }
+
+    #[test]
+    fn parses_timestamp_bounds() {
+        let args = vec![
+            "--from-unix-ms=100".to_owned(),
+            "--to-unix-ms=200".to_owned(),
+        ];
+        assert_eq!(
+            parse_timestamp(args.clone().into_iter(), "--from-unix-ms="),
+            Some(100)
+        );
+        assert_eq!(
+            parse_timestamp(args.into_iter(), "--to-unix-ms="),
+            Some(200)
+        );
+        assert_eq!(
+            parse_timestamp(
+                vec!["--from-unix-ms=-1".to_owned()].into_iter(),
+                "--from-unix-ms="
+            ),
+            None
+        );
     }
 
     #[test]

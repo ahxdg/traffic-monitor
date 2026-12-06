@@ -32,3 +32,9 @@ Use `--summary` to return aggregate statistics instead of the selected snapshot 
 ```powershell
 cargo run -p traffic-query -- --input=traffic.jsonl --limit=100 --summary
 ```
+
+Filter by an inclusive Unix millisecond timestamp range before applying `--limit`:
+
+```powershell
+cargo run -p traffic-query -- --input=traffic.jsonl --from-unix-ms=1700000000000 --to-unix-ms=1700003600000 --limit=100 --summary
+```

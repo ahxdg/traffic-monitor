@@ -102,6 +102,8 @@ jobs:
           $manifestPath = Join-Path (Split-Path -Parent $archive.FullName) "$($archive.BaseName).manifest.json"
           $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
           if ($manifest.source_commit -ne $sourceCommit) { throw "manifest source commit mismatch" }
+          $rustcVersion = (rustc --version).Trim()
+          if ($manifest.rustc -ne $rustcVersion) { throw "manifest rustc version mismatch" }
           $source = Join-Path $env:RUNNER_TEMP "traffic-monitor-version-package"
           if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force }
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source

@@ -25,6 +25,9 @@ if ([string]::IsNullOrWhiteSpace($version)) {
 $packageName = "traffic-monitor-$version-windows-x64"
 $sourceCommit = (& git -C $repoRoot rev-parse HEAD 2>$null).Trim()
 if ($LASTEXITCODE -ne 0 -or $sourceCommit -notmatch '^[0-9a-f]{40}$') { $sourceCommit = 'unknown' }
+$rustcExecutable = Join-Path (Split-Path $cargo) 'rustc.exe'
+$rustcVersion = (& $rustcExecutable --version 2>$null).Trim()
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($rustcVersion)) { $rustcVersion = 'unknown' }
 if ([IO.Path]::IsPathRooted($OutputDirectory)) {
     $distRoot = [IO.Path]::GetFullPath($OutputDirectory)
 } else {
@@ -58,6 +61,7 @@ $manifestObject = [ordered]@{
     schema = 1
     version = $version
     source_commit = $sourceCommit
+    rustc = $rustcVersion
     platform = 'windows-x64'
     archive = [IO.Path]::GetFileName($archive)
     sha256 = $hash

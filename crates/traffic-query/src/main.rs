@@ -78,6 +78,62 @@ fn parse_scope(args: impl Iterator<Item = String>) -> Option<String> {
         .find(|value| !value.is_empty())
 }
 
+fn validate_args(args: &[String]) -> Result<()> {
+    for arg in args {
+        let valid = match arg.as_str() {
+            "--summary" | "--help" | "-h" | "--version" | "-V" => true,
+            value
+                if value
+                    .strip_prefix("--input=")
+                    .is_some_and(|path| !path.is_empty()) =>
+            {
+                true
+            }
+            value
+                if value
+                    .strip_prefix("--from-unix-ms=")
+                    .is_some_and(|number| number.parse::<u64>().is_ok()) =>
+            {
+                true
+            }
+            value
+                if value
+                    .strip_prefix("--to-unix-ms=")
+                    .is_some_and(|number| number.parse::<u64>().is_ok()) =>
+            {
+                true
+            }
+            value
+                if value
+                    .strip_prefix("--limit=")
+                    .and_then(|number| number.parse::<usize>().ok())
+                    .is_some_and(|number| number > 0) =>
+            {
+                true
+            }
+            value
+                if value
+                    .strip_prefix("--interface-id=")
+                    .is_some_and(|id| !id.is_empty()) =>
+            {
+                true
+            }
+            value
+                if value
+                    .strip_prefix("--scope=")
+                    .is_some_and(|scope| matches!(scope, "all" | "physical" | "virtual")) =>
+            {
+                true
+            }
+            _ => false,
+        };
+        if !valid {
+            anyhow::bail!("invalid or unknown argument: {arg}");
+        }
+    }
+    Ok(())
+}
+
 fn filter_interface(snapshot: TrafficSnapshot, interface_id: &str) -> TrafficSnapshot {
     filter_samples(snapshot, |sample| {
         sample.counters.interface_id == interface_id
@@ -145,6 +201,7 @@ fn main() -> Result<()> {
         println!("{}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    validate_args(&args)?;
     let input = parse_input(args.iter().cloned())
         .ok_or_else(|| anyhow::anyhow!("missing required --input=PATH argument"))?;
     let limit = parse_limit(args.iter().cloned());
@@ -201,9 +258,21 @@ fn main() -> Result<()> {
 mod tests {
     use super::{
         parse_help, parse_input, parse_interface_id, parse_limit, parse_scope, parse_summary,
-        parse_timestamp, parse_version, summarize, TrafficSnapshot,
+        parse_timestamp, parse_version, summarize, validate_args, TrafficSnapshot,
     };
     use traffic_common::{InterfaceCounters, InterfaceSample, TrafficScope};
+
+    #[test]
+    fn validates_query_arguments() {
+        assert!(validate_args(&[
+            "--input=traffic.jsonl".to_owned(),
+            "--scope=physical".to_owned(),
+            "--limit=2".to_owned(),
+        ])
+        .is_ok());
+        assert!(validate_args(&["--limit=0".to_owned()]).is_err());
+        assert!(validate_args(&["--unknown".to_owned()]).is_err());
+    }
 
     #[test]
     fn parses_help_and_version_flags() {

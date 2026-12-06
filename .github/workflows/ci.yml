@@ -70,7 +70,12 @@ jobs:
           if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force }
           if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
-          .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -WhatIf
+          .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask
+          if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-poc01.exe"))) { throw "collector was not installed" }
+          if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-monitor.json"))) { throw "config was not initialized" }
+          .\scripts\install-release.ps1 -Action uninstall -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
+          if (Test-Path -LiteralPath (Join-Path $target "traffic-poc01.exe")) { throw "collector was not uninstalled" }
+          if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-monitor.json"))) { throw "config was not preserved" }
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:

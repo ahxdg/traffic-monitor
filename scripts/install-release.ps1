@@ -2,14 +2,16 @@
 param(
     [ValidateSet('install', 'uninstall')]
     [string]$Action = 'install',
-    [string]$SourceDirectory = $PSScriptRoot,
+    [string]$SourceDirectory,
     [string]$InstallDirectory = (Join-Path $env:ProgramData 'traffic-monitor'),
     [switch]$RemoveData,
     [string]$TaskName = 'TrafficMonitor',
-    [switch]$NoStart
+    [switch]$NoStart,
+    [switch]$SkipTask
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($SourceDirectory)) { $SourceDirectory = $PSScriptRoot }
 $source = [IO.Path]::GetFullPath($SourceDirectory)
 $destination = [IO.Path]::GetFullPath($InstallDirectory)
 $collector = Join-Path $destination 'traffic-poc01.exe'
@@ -41,7 +43,7 @@ switch ($Action) {
                 throw "release file not found: $(Join-Path $source $file)"
             }
         }
-        if ($PSCmdlet.ShouldProcess($destination, 'Install traffic-monitor release')) {
+        if (-not $WhatIfPreference) {
             New-Item -ItemType Directory -Force -Path $destination | Out-Null
             Copy-Item -LiteralPath (Join-Path $source 'traffic-poc01.exe') -Destination $destination -Force
             Copy-Item -LiteralPath (Join-Path $source 'traffic-query.exe') -Destination $destination -Force
@@ -49,19 +51,19 @@ switch ($Action) {
             if (-not (Test-Path -LiteralPath $config)) {
                 Copy-Item -LiteralPath (Join-Path $source 'traffic-monitor.example.json') -Destination $config
             }
-            Invoke-TaskScript -TaskAction install
+            if (-not $SkipTask) { Invoke-TaskScript -TaskAction install }
             Write-Output "installed traffic-monitor to $destination"
         }
     }
     'uninstall' {
         if (Test-Path -LiteralPath $taskScript -PathType Leaf) {
-            if ($PSCmdlet.ShouldProcess('TrafficMonitor', 'Uninstall scheduled task')) {
+            if (-not $SkipTask -and -not $WhatIfPreference) {
                 Invoke-TaskScript -TaskAction uninstall
             }
         }
-        if ($RemoveData -and $PSCmdlet.ShouldProcess($destination, 'Remove traffic-monitor installation and data')) {
+        if ($RemoveData -and -not $WhatIfPreference) {
             Remove-Item -LiteralPath $destination -Recurse -Force
-        } elseif ($PSCmdlet.ShouldProcess($destination, 'Remove traffic-monitor binaries')) {
+        } elseif (-not $WhatIfPreference) {
             foreach ($file in @('traffic-poc01.exe', 'traffic-query.exe', 'manage-task.ps1')) {
                 $path = Join-Path $destination $file
                 if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }

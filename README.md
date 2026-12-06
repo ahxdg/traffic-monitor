@@ -87,3 +87,9 @@ Validate configuration without starting collection:
 ```powershell
 cargo run -p traffic-poc01 -- --validate-config --config=traffic-monitor.json
 ```
+
+Filter history by the readable interface name:
+
+```powershell
+cargo run -p traffic-query -- --input=traffic.jsonl --interface-name=WLAN --summary
+```

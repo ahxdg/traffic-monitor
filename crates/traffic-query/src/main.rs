@@ -35,6 +35,7 @@ fn print_help() {
     println!("  --from-unix-ms=MS                    Inclusive start timestamp");
     println!("  --to-unix-ms=MS                      Inclusive end timestamp");
     println!("  --interface-id=ID                    Keep one interface");
+    println!("  --interface-name=NAME                Keep interfaces by name");
     println!("  --scope=all|physical|virtual         Filter interface scope");
     println!("  --limit=N                            Keep the most recent N snapshots");
     println!("  --summary                            Output aggregate statistics");
@@ -67,6 +68,15 @@ fn parse_timestamp(args: impl Iterator<Item = String>, prefix: &str) -> Option<u
 fn parse_interface_id(args: impl Iterator<Item = String>) -> Option<String> {
     args.filter_map(|arg| {
         arg.strip_prefix("--interface-id=")
+            .map(str::to_owned)
+            .filter(|value| !value.is_empty())
+    })
+    .next()
+}
+
+fn parse_interface_name(args: impl Iterator<Item = String>) -> Option<String> {
+    args.filter_map(|arg| {
+        arg.strip_prefix("--interface-name=")
             .map(str::to_owned)
             .filter(|value| !value.is_empty())
     })
@@ -120,6 +130,13 @@ fn validate_args(args: &[String]) -> Result<()> {
             }
             value
                 if value
+                    .strip_prefix("--interface-name=")
+                    .is_some_and(|name| !name.is_empty()) =>
+            {
+                true
+            }
+            value
+                if value
                     .strip_prefix("--scope=")
                     .is_some_and(|scope| matches!(scope, "all" | "physical" | "virtual")) =>
             {
@@ -138,6 +155,10 @@ fn filter_interface(snapshot: TrafficSnapshot, interface_id: &str) -> TrafficSna
     filter_samples(snapshot, |sample| {
         sample.counters.interface_id == interface_id
     })
+}
+
+fn filter_interface_name(snapshot: TrafficSnapshot, interface_name: &str) -> TrafficSnapshot {
+    filter_samples(snapshot, |sample| sample.counters.name == interface_name)
 }
 
 fn filter_scope_snapshot(snapshot: TrafficSnapshot, scope: TrafficScope) -> TrafficSnapshot {
@@ -208,6 +229,7 @@ fn main() -> Result<()> {
     let from_unix_ms = parse_timestamp(args.iter().cloned(), "--from-unix-ms=");
     let to_unix_ms = parse_timestamp(args.iter().cloned(), "--to-unix-ms=");
     let interface_id = parse_interface_id(args.iter().cloned());
+    let interface_name = parse_interface_name(args.iter().cloned());
     let scope = parse_scope(args.iter().cloned());
     if let (Some(from), Some(to)) = (from_unix_ms, to_unix_ms) {
         if from > to {
@@ -242,6 +264,12 @@ fn main() -> Result<()> {
             .map(|snapshot| filter_interface(snapshot, &interface_id))
             .collect();
     }
+    if let Some(interface_name) = interface_name {
+        snapshots = snapshots
+            .into_iter()
+            .map(|snapshot| filter_interface_name(snapshot, &interface_name))
+            .collect();
+    }
     if let Some(limit) = limit {
         let start = snapshots.len().saturating_sub(limit);
         snapshots = snapshots.split_off(start);
@@ -257,8 +285,9 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_help, parse_input, parse_interface_id, parse_limit, parse_scope, parse_summary,
-        parse_timestamp, parse_version, summarize, validate_args, TrafficSnapshot,
+        parse_help, parse_input, parse_interface_id, parse_interface_name, parse_limit,
+        parse_scope, parse_summary, parse_timestamp, parse_version, summarize, validate_args,
+        TrafficSnapshot,
     };
     use traffic_common::{InterfaceCounters, InterfaceSample, TrafficScope};
 
@@ -318,6 +347,18 @@ mod tests {
             Some("physical".to_owned())
         );
         assert_eq!(parse_scope(vec!["--scope=".to_owned()].into_iter()), None);
+    }
+
+    #[test]
+    fn parses_interface_name() {
+        assert_eq!(
+            parse_interface_name(vec!["--interface-name=WLAN".to_owned()].into_iter()),
+            Some("WLAN".to_owned())
+        );
+        assert_eq!(
+            parse_interface_name(vec!["--interface-name=".to_owned()].into_iter()),
+            None
+        );
     }
 
     #[test]

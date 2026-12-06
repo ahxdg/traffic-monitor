@@ -126,12 +126,12 @@ The release package includes the MIT `LICENSE` file.
 Install a package directory and register the collector task:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install-release.ps1 -Action install
+powershell -ExecutionPolicy Bypass -File .\install-release.ps1 -Action install -TaskName TrafficMonitor
 powershell -ExecutionPolicy Bypass -File .\install-release.ps1 -Action uninstall
 powershell -ExecutionPolicy Bypass -File .\install-release.ps1 -Action uninstall -RemoveData
 ```
 
-Uninstall preserves `traffic-monitor.json` and JSONL history unless `-RemoveData` is specified.
+Add `-NoStart` to defer the first task run, or choose another `-TaskName` for a second instance. Uninstall preserves `traffic-monitor.json` and JSONL history unless `-RemoveData` is specified.
 
 ## Windows startup deployment
 

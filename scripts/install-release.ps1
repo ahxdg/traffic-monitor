@@ -4,7 +4,9 @@ param(
     [string]$Action = 'install',
     [string]$SourceDirectory = $PSScriptRoot,
     [string]$InstallDirectory = (Join-Path $env:ProgramData 'traffic-monitor'),
-    [switch]$RemoveData
+    [switch]$RemoveData,
+    [string]$TaskName = 'TrafficMonitor',
+    [switch]$NoStart
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,7 +18,17 @@ $taskScript = Join-Path $destination 'manage-task.ps1'
 
 function Invoke-TaskScript {
     param([string]$TaskAction)
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $taskScript -Action $TaskAction -ExecutablePath $collector -ConfigPath $config
+    $arguments = @(
+        '-NoProfile',
+        '-ExecutionPolicy', 'Bypass',
+        '-File', $taskScript,
+        '-Action', $TaskAction,
+        '-TaskName', $TaskName,
+        '-ExecutablePath', $collector,
+        '-ConfigPath', $config
+    )
+    if ($NoStart) { $arguments += '-NoStart' }
+    & powershell.exe @arguments
     if ($LASTEXITCODE -ne 0 -and $TaskAction -ne 'uninstall') {
         throw "scheduled task operation failed with exit code $LASTEXITCODE"
     }

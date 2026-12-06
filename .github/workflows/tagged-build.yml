@@ -30,6 +30,12 @@ jobs:
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
           .\scripts\package-release.ps1 -OutputDirectory dist -Version $version
 
+      - name: Verify tagged release archive
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
+          .\scripts\verify-release.ps1 -ArchivePath $archive.FullName
+
       - name: Upload tagged build artifact
         uses: actions/upload-artifact@v4
         with:

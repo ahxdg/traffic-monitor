@@ -55,6 +55,12 @@ jobs:
         shell: pwsh
         run: .\scripts\package-release.ps1 -OutputDirectory dist
 
+      - name: Verify release archive
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
+          .\scripts\verify-release.ps1 -ArchivePath $archive.FullName
+
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:

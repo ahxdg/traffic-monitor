@@ -113,6 +113,7 @@ Package Windows release binaries:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/package-release.ps1
+powershell -ExecutionPolicy Bypass -File scripts/verify-release.ps1 -ArchivePath dist/traffic-monitor-0.1.0-windows-x64.zip
 ```
 
 ## CI

@@ -58,7 +58,7 @@ fn main() -> Result<()> {
         let _ = shutdown_tx.send(());
     })?;
 
-    println!("traffic PoC-01: Windows interface counters (Ctrl+C to stop)");
+    eprintln!("traffic PoC-01: Windows interface counters (Ctrl+C to stop)");
     let mut tracker = RateTracker::new();
     loop {
         let snapshot = traffic_windows::snapshot()?;

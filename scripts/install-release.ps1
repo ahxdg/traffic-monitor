@@ -45,6 +45,11 @@ switch ($Action) {
             }
         }
         if (-not $WhatIfPreference) {
+            if (Test-Path -LiteralPath $config -PathType Leaf) {
+                $sourceCollector = Join-Path $source 'traffic-poc01.exe'
+                & $sourceCollector --validate-config --config=$config
+                if ($LASTEXITCODE -ne 0) { throw "configuration validation failed with exit code $LASTEXITCODE" }
+            }
             try {
                 New-Item -ItemType Directory -Force -Path $destination | Out-Null
                 Copy-Item -LiteralPath (Join-Path $source 'traffic-poc01.exe') -Destination $destination -Force

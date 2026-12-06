@@ -38,6 +38,7 @@ fn print_help() {
     println!("  --interface-name=NAME                Keep interfaces by name");
     println!("  --scope=all|physical|virtual         Filter interface scope");
     println!("  --limit=N                            Keep the most recent N snapshots");
+    println!("  --backups=N                          Read N rotated JSONL backups");
     println!("  --summary                            Output aggregate statistics");
     println!("  -h, --help                           Show this help");
     println!("  -V, --version                        Show version");
@@ -46,6 +47,14 @@ fn print_help() {
 fn parse_input(args: impl Iterator<Item = String>) -> Option<String> {
     args.filter_map(|arg| arg.strip_prefix("--input=").map(str::to_owned))
         .find(|path| !path.is_empty())
+}
+
+fn parse_backups(args: impl Iterator<Item = String>) -> Option<usize> {
+    args.filter_map(|arg| {
+        arg.strip_prefix("--backups=")
+            .and_then(|value| value.parse::<usize>().ok())
+    })
+    .next()
 }
 
 fn parse_limit(args: impl Iterator<Item = String>) -> Option<usize> {
@@ -118,6 +127,14 @@ fn validate_args(args: &[String]) -> Result<()> {
                     .strip_prefix("--limit=")
                     .and_then(|number| number.parse::<usize>().ok())
                     .is_some_and(|number| number > 0) =>
+            {
+                true
+            }
+            value
+                if value
+                    .strip_prefix("--backups=")
+                    .and_then(|number| number.parse::<usize>().ok())
+                    .is_some() =>
             {
                 true
             }
@@ -226,6 +243,7 @@ fn main() -> Result<()> {
     let input = parse_input(args.iter().cloned())
         .ok_or_else(|| anyhow::anyhow!("missing required --input=PATH argument"))?;
     let limit = parse_limit(args.iter().cloned());
+    let backups = parse_backups(args.iter().cloned()).unwrap_or(0);
     let from_unix_ms = parse_timestamp(args.iter().cloned(), "--from-unix-ms=");
     let to_unix_ms = parse_timestamp(args.iter().cloned(), "--to-unix-ms=");
     let interface_id = parse_interface_id(args.iter().cloned());
@@ -239,7 +257,8 @@ fn main() -> Result<()> {
         }
     }
     let summary = parse_summary(args.iter().cloned());
-    let mut snapshots: Vec<TrafficSnapshot> = traffic_store::read_jsonl(input)?;
+    let mut snapshots: Vec<TrafficSnapshot> =
+        traffic_store::read_jsonl_with_backups(input, backups)?;
     snapshots.retain(|snapshot| {
         from_unix_ms.is_none_or(|from| snapshot.observed_at_unix_ms >= from)
             && to_unix_ms.is_none_or(|to| snapshot.observed_at_unix_ms <= to)
@@ -285,9 +304,9 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_help, parse_input, parse_interface_id, parse_interface_name, parse_limit,
-        parse_scope, parse_summary, parse_timestamp, parse_version, summarize, validate_args,
-        TrafficSnapshot,
+        parse_backups, parse_help, parse_input, parse_interface_id, parse_interface_name,
+        parse_limit, parse_scope, parse_summary, parse_timestamp, parse_version, summarize,
+        validate_args, TrafficSnapshot,
     };
     use traffic_common::{InterfaceCounters, InterfaceSample, TrafficScope};
 
@@ -447,6 +466,14 @@ mod tests {
         assert_eq!(
             parse_input(vec!["--input=traffic.jsonl".to_owned()].into_iter()),
             Some("traffic.jsonl".to_owned())
+        );
+    }
+
+    #[test]
+    fn parses_backups() {
+        assert_eq!(
+            parse_backups(vec!["--backups=3".to_owned()].into_iter()),
+            Some(3)
         );
     }
 

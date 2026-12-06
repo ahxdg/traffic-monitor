@@ -98,6 +98,22 @@ fn backup_path(path: &Path, index: usize) -> PathBuf {
     PathBuf::from(format!("{}.{}", path.display(), index))
 }
 
+pub fn read_jsonl_with_backups<T: DeserializeOwned>(
+    path: impl AsRef<Path>,
+    max_backups: usize,
+) -> Result<Vec<T>> {
+    let path = path.as_ref();
+    let mut records = Vec::new();
+    for index in (1..=max_backups).rev() {
+        let backup = backup_path(path, index);
+        if backup.exists() {
+            records.extend(read_jsonl(&backup)?);
+        }
+    }
+    records.extend(read_jsonl(path)?);
+    Ok(records)
+}
+
 pub fn read_jsonl<T: DeserializeOwned>(path: impl AsRef<Path>) -> Result<Vec<T>> {
     let path = path.as_ref();
     let file = File::open(path)
@@ -117,7 +133,7 @@ pub fn read_jsonl<T: DeserializeOwned>(path: impl AsRef<Path>) -> Result<Vec<T>>
 
 #[cfg(test)]
 mod tests {
-    use super::{read_jsonl, JsonlWriter};
+    use super::{read_jsonl, read_jsonl_with_backups, JsonlWriter};
     use serde::{Deserialize, Serialize};
     use std::{
         fs,
@@ -151,6 +167,18 @@ mod tests {
         drop(writer);
         let records: Vec<Record> = read_jsonl(&path).unwrap();
         assert_eq!(records, vec![Record { value: 7 }]);
+        remove_files(&path);
+    }
+
+    #[test]
+    fn reads_rotated_jsonl_backups() {
+        let path = temp_path();
+        let mut writer = JsonlWriter::open_with_rotation(&path, Some(8), 1).unwrap();
+        writer.write_line(r#"{"value": 1}"#).unwrap();
+        writer.write_line(r#"{"value": 2}"#).unwrap();
+        drop(writer);
+        let records: Vec<Record> = read_jsonl_with_backups(&path, 1).unwrap();
+        assert_eq!(records, vec![Record { value: 1 }, Record { value: 2 }]);
         remove_files(&path);
     }
 

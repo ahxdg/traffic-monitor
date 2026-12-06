@@ -45,6 +45,12 @@ Filter snapshots to one interface and recompute its rates:
 cargo run -p traffic-query -- --input=traffic.jsonl --interface-id=ethernet-1 --summary
 ```
 
+Read rotated JSONL backups as one history:
+
+```powershell
+cargo run -p traffic-query -- --input=traffic.jsonl --backups=3 --summary
+```
+
 Filter history by interface scope:
 
 ```powershell

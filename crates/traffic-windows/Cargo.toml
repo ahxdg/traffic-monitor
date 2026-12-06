@@ -1,0 +1,12 @@
+[package]
+name = "traffic-windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+traffic-common = { path = "../traffic-common" }
+anyhow.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

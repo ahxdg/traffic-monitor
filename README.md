@@ -1,0 +1,16 @@
+# traffic-monitor
+
+Rust workspace for local Windows/WSL traffic monitoring.
+
+## PoC-01: Windows interface counters
+
+`traffic-poc01` reads physical and virtual interface counters through the Windows IP Helper API (`GetIfTable2`). It does not intercept or modify packets.
+
+```powershell
+cargo run -p traffic-poc01 --release
+cargo run -p traffic-poc01 --release -- --interval-ms=2000
+```
+
+Each sample reports the cumulative `rx_bytes` and `tx_bytes` counters, calculated `rx_bytes_per_sec` and `tx_bytes_per_sec` rates, and counter rollback flags. The first sample has no rate; a rate is also omitted when either counter moves backwards.
+
+The program is expected to run on Windows; on other hosts the crate compiles but returns a clear unsupported-platform error.

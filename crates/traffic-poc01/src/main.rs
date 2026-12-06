@@ -93,3 +93,56 @@ fn main() -> Result<()> {
         thread::sleep(Duration::from_millis(interval));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use traffic_common::TrafficScope;
+
+    fn counters(rx_bytes: u64, tx_bytes: u64) -> InterfaceCounters {
+        InterfaceCounters {
+            interface_id: "luid:1".to_owned(),
+            name: "test".to_owned(),
+            scope: TrafficScope::PhysicalInterface,
+            is_up: true,
+            rx_bytes,
+            tx_bytes,
+        }
+    }
+
+    #[test]
+    fn calculates_rates_using_elapsed_time() {
+        let mut previous = HashMap::new();
+        let start = Instant::now();
+        enrich_snapshot(vec![counters(1_000, 2_000)], &mut previous, start);
+
+        let samples = enrich_snapshot(
+            vec![counters(1_100, 2_200)],
+            &mut previous,
+            start + Duration::from_secs(2),
+        );
+
+        assert_eq!(samples[0].rx_bytes_per_sec, Some(50.0));
+        assert_eq!(samples[0].tx_bytes_per_sec, Some(100.0));
+        assert!(!samples[0].counter_rollback);
+    }
+
+    #[test]
+    fn suppresses_rates_and_flags_counter_rollback() {
+        let mut previous = HashMap::new();
+        let start = Instant::now();
+        enrich_snapshot(vec![counters(1_000, 2_000)], &mut previous, start);
+
+        let samples = enrich_snapshot(
+            vec![counters(900, 1_900)],
+            &mut previous,
+            start + Duration::from_secs(1),
+        );
+
+        assert_eq!(samples[0].rx_bytes_per_sec, None);
+        assert_eq!(samples[0].tx_bytes_per_sec, None);
+        assert!(samples[0].rx_counter_rollback);
+        assert!(samples[0].tx_counter_rollback);
+        assert!(samples[0].counter_rollback);
+    }
+}

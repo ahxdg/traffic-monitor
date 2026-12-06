@@ -20,7 +20,7 @@ pub struct InterfaceCounters {
     pub tx_bytes: u64,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InterfaceSample {
     #[serde(flatten)]
     pub counters: InterfaceCounters,
@@ -31,7 +31,7 @@ pub struct InterfaceSample {
     pub counter_rollback: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrafficSnapshot {
     pub observed_at_unix_ms: u64,
     pub interfaces: Vec<InterfaceSample>,

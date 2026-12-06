@@ -206,6 +206,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "traffic-query"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "traffic-common",
+ "traffic-store",
+]
+
+[[package]]
 name = "traffic-store"
 version = "0.1.0"
 dependencies = [

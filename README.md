@@ -18,3 +18,11 @@ cargo run -p traffic-poc01 --release -- --scope=physical
 With `--once`, the program collects one snapshot and exits; otherwise it continues until Ctrl+C. When `--max-output-bytes=N` is set, the JSONL file is truncated before it exceeds the limit. Use `--scope=physical`, `--scope=virtual`, or `--scope=all` to select interfaces; add `--up-only` to exclude disconnected interfaces. Each output is a traffic snapshot containing an `observed_at_unix_ms` timestamp, per-interface cumulative `rx_bytes` and `tx_bytes` counters, calculated `rx_bytes_per_sec` and `tx_bytes_per_sec` rates, cross-interface total rates, and counter rollback flags. The first sample has no rate; a rate is also omitted when either counter moves backwards.
 
 Filter-module interfaces are excluded using the Windows `FilterInterface` flag, preventing WFP layers from duplicating traffic counters. The program is expected to run on Windows; on other hosts the crate compiles but returns a clear unsupported-platform error.
+
+## History query
+
+Query the most recent snapshots from a JSONL file:
+
+`powershell
+cargo run -p traffic-query -- --input=traffic.jsonl --limit=10
+` 

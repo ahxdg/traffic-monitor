@@ -5,6 +5,7 @@ members = [
     "crates/traffic-windows",
     "crates/traffic-poc01",
     "crates/traffic-store",
+    "crates/traffic-query",
 ]
 
 [workspace.package]

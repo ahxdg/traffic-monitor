@@ -74,6 +74,21 @@ jobs:
           $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
           .\scripts\verify-release.ps1 -ArchivePath $archive.FullName
 
+      - name: Smoke test release binaries
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
+          $source = Join-Path $env:RUNNER_TEMP "traffic-monitor-binary-package"
+          if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
+          $collectorVersion = & (Join-Path $source "traffic-poc01.exe") --version
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($collectorVersion -join "`n"))) { throw "collector version check failed" }
+          $queryVersion = & (Join-Path $source "traffic-query.exe") --version
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($queryVersion -join "`n"))) { throw "query version check failed" }
+          $config = Join-Path $source "traffic-monitor.example.json"
+          & (Join-Path $source "traffic-poc01.exe") --validate-config --config=$config
+          if ($LASTEXITCODE -ne 0) { throw "release configuration validation failed" }
+          Write-Output "validated release binaries: collector=$($collectorVersion -join ' '), query=$($queryVersion -join ' ')"
       - name: Validate scheduled task dry run
         shell: pwsh
         run: |

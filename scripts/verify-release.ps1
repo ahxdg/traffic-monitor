@@ -17,6 +17,7 @@ $required = @(
     'LICENSE',
     'README.md',
     'manage-task.ps1',
+    'install-release.ps1',
     'traffic-monitor.example.json',
     'traffic-poc01.exe',
     'traffic-query.exe'

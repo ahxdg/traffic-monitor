@@ -123,6 +123,16 @@ CI also runs Windows collection-to-query and rotated-history query smoke tests.
 Copy `traffic-monitor.example.json` to `traffic-monitor.json` and run `--validate-config` before collection.
 Push a `v*` tag to produce a downloadable tagged build artifact.
 The release package includes the MIT `LICENSE` file.
+Install a package directory and register the collector task:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-release.ps1 -Action install
+powershell -ExecutionPolicy Bypass -File .\install-release.ps1 -Action uninstall
+powershell -ExecutionPolicy Bypass -File .\install-release.ps1 -Action uninstall -RemoveData
+```
+
+Uninstall preserves `traffic-monitor.json` and JSONL history unless `-RemoveData` is specified.
+
 ## Windows startup deployment
 
 The packaged collector can be launched at user logon through Task Scheduler. First copy `traffic-monitor.example.json` to an absolute path such as `C:\ProgramData\traffic-monitor\traffic-monitor.json` and adjust its output path. Run PowerShell as the target user:

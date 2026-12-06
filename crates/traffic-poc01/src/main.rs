@@ -115,6 +115,30 @@ fn parse_interval_override(args: impl Iterator<Item = String>) -> Option<u64> {
     .next()
 }
 
+fn validate_args(args: &[String]) -> Result<()> {
+    for arg in args {
+        let valid = match arg.as_str() {
+            "--once" | "--up-only" | "--help" | "-h" | "--version" | "-V" | "--validate-config" => {
+                true
+            }
+            value if value.starts_with("--config=") => !value[9..].is_empty(),
+            value if value.starts_with("--output=") => !value[9..].is_empty(),
+            value if value.starts_with("--interval-ms=") => {
+                value[14..].parse::<u64>().is_ok_and(|number| number > 0)
+            }
+            value if value.starts_with("--max-output-bytes=") => {
+                value[19..].parse::<u64>().is_ok_and(|number| number > 0)
+            }
+            value if value.starts_with("--scope=") => parse_scope_value(&value[8..]).is_some(),
+            _ => false,
+        };
+        if !valid {
+            anyhow::bail!("invalid or unknown argument: {arg}");
+        }
+    }
+    Ok(())
+}
+
 fn filter_snapshot(
     snapshot: Vec<InterfaceCounters>,
     scope: ScopeFilter,
@@ -171,6 +195,7 @@ fn main() -> Result<()> {
         println!("{}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    validate_args(&args)?;
     let config_path = parse_config_path(args.iter().cloned());
     let config = config_path
         .as_ref()
@@ -223,7 +248,7 @@ mod cli_tests {
     use super::{
         filter_snapshot, parse_config_path, parse_help, parse_interval_override,
         parse_max_output_bytes, parse_once, parse_output_path, parse_scope_override, parse_up_only,
-        parse_validate_config, parse_version, validate_config, ScopeFilter,
+        parse_validate_config, parse_version, validate_args, validate_config, ScopeFilter,
     };
     use std::path::PathBuf;
     use traffic_common::{InterfaceCounters, TrafficScope};
@@ -263,6 +288,18 @@ mod cli_tests {
             parse_scope_override(vec!["--scope=physical".to_owned()].into_iter()),
             Some(ScopeFilter::Physical)
         );
+    }
+
+    #[test]
+    fn validates_cli_arguments() {
+        assert!(validate_args(&[
+            "--once".to_owned(),
+            "--interval-ms=250".to_owned(),
+            "--scope=physical".to_owned(),
+        ])
+        .is_ok());
+        assert!(validate_args(&["--interval-ms=0".to_owned()]).is_err());
+        assert!(validate_args(&["--unknown".to_owned()]).is_err());
     }
 
     #[test]

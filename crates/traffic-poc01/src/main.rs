@@ -6,7 +6,7 @@ use std::{
     sync::mpsc,
     time::Duration,
 };
-use traffic_common::RateTracker;
+use traffic_common::{InterfaceCounters, RateTracker, TrafficScope};
 
 struct JsonlOutput {
     file: File,
@@ -14,6 +14,33 @@ struct JsonlOutput {
     max_bytes: Option<u64>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ScopeFilter {
+    All,
+    Physical,
+    Virtual,
+}
+
+fn parse_scope(mut args: impl Iterator<Item = String>) -> ScopeFilter {
+    args.find_map(|arg| match arg.strip_prefix("--scope=") {
+        Some("physical") => Some(ScopeFilter::Physical),
+        Some("virtual") => Some(ScopeFilter::Virtual),
+        Some("all") => Some(ScopeFilter::All),
+        _ => None,
+    })
+    .unwrap_or(ScopeFilter::All)
+}
+
+fn filter_snapshot(snapshot: Vec<InterfaceCounters>, scope: ScopeFilter) -> Vec<InterfaceCounters> {
+    snapshot
+        .into_iter()
+        .filter(|interface| match scope {
+            ScopeFilter::All => true,
+            ScopeFilter::Physical => interface.scope == TrafficScope::PhysicalInterface,
+            ScopeFilter::Virtual => interface.scope == TrafficScope::VirtualInterface,
+        })
+        .collect()
+}
 fn parse_interval_ms(args: impl Iterator<Item = String>) -> u64 {
     args.filter_map(|arg| {
         arg.strip_prefix("--interval-ms=")
@@ -88,6 +115,7 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let interval = parse_interval_ms(args.iter().cloned());
     let once = parse_once(args.iter().cloned());
+    let scope = parse_scope(args.iter().cloned());
     let output_path = parse_output_path(args.iter().cloned());
     let max_output_bytes = parse_max_output_bytes(args.iter().cloned());
     let mut output = open_output(output_path, max_output_bytes)?;
@@ -99,7 +127,7 @@ fn main() -> Result<()> {
     eprintln!("traffic PoC-01: Windows interface counters (Ctrl+C to stop)");
     let mut tracker = RateTracker::new();
     loop {
-        let snapshot = traffic_windows::snapshot()?;
+        let snapshot = filter_snapshot(traffic_windows::snapshot()?, scope);
         let enriched = tracker.update(snapshot, std::time::Instant::now());
         let json = serde_json::to_string(&enriched)?;
         write_snapshot(&mut output, &json)?;
@@ -116,8 +144,51 @@ fn main() -> Result<()> {
 
 #[cfg(test)]
 mod cli_tests {
-    use super::{parse_interval_ms, parse_max_output_bytes, parse_once, parse_output_path};
+    use super::{
+        filter_snapshot, parse_interval_ms, parse_max_output_bytes, parse_once, parse_output_path,
+        parse_scope, ScopeFilter,
+    };
     use std::path::PathBuf;
+    use traffic_common::{InterfaceCounters, TrafficScope};
+
+    #[test]
+    fn parses_scope_filter() {
+        assert_eq!(
+            parse_scope(vec!["--scope=physical".to_owned()].into_iter()),
+            ScopeFilter::Physical
+        );
+        assert_eq!(
+            parse_scope(vec!["--scope=virtual".to_owned()].into_iter()),
+            ScopeFilter::Virtual
+        );
+        assert_eq!(
+            parse_scope(vec!["--scope=unknown".to_owned()].into_iter()),
+            ScopeFilter::All
+        );
+    }
+
+    #[test]
+    fn filters_interfaces_by_scope() {
+        let physical = InterfaceCounters {
+            interface_id: "physical".to_owned(),
+            name: "physical".to_owned(),
+            scope: TrafficScope::PhysicalInterface,
+            is_up: true,
+            rx_bytes: 1,
+            tx_bytes: 2,
+        };
+        let virtual_interface = InterfaceCounters {
+            interface_id: "virtual".to_owned(),
+            name: "virtual".to_owned(),
+            scope: TrafficScope::VirtualInterface,
+            is_up: true,
+            rx_bytes: 3,
+            tx_bytes: 4,
+        };
+        let filtered = filter_snapshot(vec![physical, virtual_interface], ScopeFilter::Physical);
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].interface_id, "physical");
+    }
 
     #[test]
     fn accepts_positive_interval() {

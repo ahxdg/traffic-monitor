@@ -56,3 +56,9 @@ Show all query options:
 ```powershell
 cargo run -p traffic-query -- --help
 ```
+
+Show PoC-01 options:
+
+```powershell
+cargo run -p traffic-poc01 -- --help
+```

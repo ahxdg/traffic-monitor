@@ -19,6 +19,31 @@ fn parse_up_only(mut args: impl Iterator<Item = String>) -> bool {
     args.any(|arg| arg == "--up-only")
 }
 
+fn parse_help(mut args: impl Iterator<Item = String>) -> bool {
+    args.any(|arg| arg == "--help" || arg == "-h")
+}
+
+fn parse_version(mut args: impl Iterator<Item = String>) -> bool {
+    args.any(|arg| arg == "--version" || arg == "-V")
+}
+
+fn print_help() {
+    println!("traffic-poc01 {}", env!("CARGO_PKG_VERSION"));
+    println!("Collect Windows interface traffic counters as JSONL.");
+    println!();
+    println!("Usage: traffic-poc01 [OPTIONS]");
+    println!();
+    println!("Options:");
+    println!("  --interval-ms=MS                    Sampling interval (default: 1000)");
+    println!("  --once                              Collect one snapshot and exit");
+    println!("  --output=PATH                       Write JSONL to a file");
+    println!("  --max-output-bytes=N                Truncate file before exceeding N bytes");
+    println!("  --scope=all|physical|virtual        Select interface scope");
+    println!("  --up-only                           Exclude disconnected interfaces");
+    println!("  -h, --help                          Show this help");
+    println!("  -V, --version                       Show version");
+}
+
 fn parse_scope(mut args: impl Iterator<Item = String>) -> ScopeFilter {
     args.find_map(|arg| match arg.strip_prefix("--scope=") {
         Some("physical") => Some(ScopeFilter::Physical),
@@ -87,6 +112,14 @@ fn write_snapshot(output: &mut Option<JsonlWriter>, json: &str) -> Result<()> {
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if parse_help(args.iter().cloned()) {
+        print_help();
+        return Ok(());
+    }
+    if parse_version(args.iter().cloned()) {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let interval = parse_interval_ms(args.iter().cloned());
     let once = parse_once(args.iter().cloned());
     let scope = parse_scope(args.iter().cloned());
@@ -121,11 +154,19 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod cli_tests {
     use super::{
-        filter_snapshot, parse_interval_ms, parse_max_output_bytes, parse_once, parse_output_path,
-        parse_scope, parse_up_only, ScopeFilter,
+        filter_snapshot, parse_help, parse_interval_ms, parse_max_output_bytes, parse_once,
+        parse_output_path, parse_scope, parse_up_only, parse_version, ScopeFilter,
     };
     use std::path::PathBuf;
     use traffic_common::{InterfaceCounters, TrafficScope};
+
+    #[test]
+    fn parses_help_and_version_flags() {
+        assert!(parse_help(vec!["--help".to_owned()].into_iter()));
+        assert!(parse_help(vec!["-h".to_owned()].into_iter()));
+        assert!(parse_version(vec!["--version".to_owned()].into_iter()));
+        assert!(parse_version(vec!["-V".to_owned()].into_iter()));
+    }
 
     #[test]
     fn parses_up_only_flag() {

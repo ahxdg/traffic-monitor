@@ -74,6 +74,15 @@ jobs:
           $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
           .\scripts\verify-release.ps1 -ArchivePath $archive.FullName
 
+      - name: Validate scheduled task dry run
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
+          $source = Join-Path $env:RUNNER_TEMP "traffic-monitor-task-package"
+          if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $source "manage-task.ps1") -Action install -TaskName TrafficMonitorCi -ExecutablePath (Join-Path $source "traffic-poc01.exe") -ConfigPath (Join-Path $source "traffic-monitor.example.json") -NoStart -WhatIf
+          if ($LASTEXITCODE -ne 0) { throw "scheduled task dry run failed with exit code $LASTEXITCODE" }
       - name: Smoke test portable installer
         shell: pwsh
         run: |

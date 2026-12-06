@@ -61,6 +61,16 @@ jobs:
           $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
           .\scripts\verify-release.ps1 -ArchivePath $archive.FullName
 
+      - name: Smoke test portable installer
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
+          $source = Join-Path $env:RUNNER_TEMP "traffic-monitor-package"
+          $target = Join-Path $env:RUNNER_TEMP "traffic-monitor-install"
+          if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force }
+          if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
+          .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -WhatIf
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:

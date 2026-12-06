@@ -44,3 +44,9 @@ Filter snapshots to one interface and recompute its rates:
 ```powershell
 cargo run -p traffic-query -- --input=traffic.jsonl --interface-id=ethernet-1 --summary
 ```
+
+Filter history by interface scope:
+
+```powershell
+cargo run -p traffic-query -- --input=traffic.jsonl --scope=physical --summary
+```

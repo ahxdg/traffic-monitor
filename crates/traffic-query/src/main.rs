@@ -1,6 +1,6 @@
 use anyhow::Result;
 use serde::Serialize;
-use traffic_common::TrafficSnapshot;
+use traffic_common::{TrafficScope, TrafficSnapshot};
 
 #[derive(Debug, Serialize, PartialEq)]
 struct HistorySummary {
@@ -47,12 +47,26 @@ fn parse_interface_id(args: impl Iterator<Item = String>) -> Option<String> {
     .next()
 }
 
+fn parse_scope(args: impl Iterator<Item = String>) -> Option<String> {
+    args.filter_map(|arg| arg.strip_prefix("--scope=").map(str::to_owned))
+        .find(|value| !value.is_empty())
+}
+
 fn filter_interface(snapshot: TrafficSnapshot, interface_id: &str) -> TrafficSnapshot {
-    let interfaces: Vec<_> = snapshot
-        .interfaces
-        .into_iter()
-        .filter(|sample| sample.counters.interface_id == interface_id)
-        .collect();
+    filter_samples(snapshot, |sample| {
+        sample.counters.interface_id == interface_id
+    })
+}
+
+fn filter_scope_snapshot(snapshot: TrafficSnapshot, scope: TrafficScope) -> TrafficSnapshot {
+    filter_samples(snapshot, |sample| sample.counters.scope == scope)
+}
+
+fn filter_samples<F>(snapshot: TrafficSnapshot, predicate: F) -> TrafficSnapshot
+where
+    F: Fn(&traffic_common::InterfaceSample) -> bool,
+{
+    let interfaces: Vec<_> = snapshot.interfaces.into_iter().filter(predicate).collect();
     let total_rx_bytes_per_sec = interfaces
         .iter()
         .filter_map(|sample| sample.rx_bytes_per_sec)
@@ -103,6 +117,7 @@ fn main() -> Result<()> {
     let from_unix_ms = parse_timestamp(args.iter().cloned(), "--from-unix-ms=");
     let to_unix_ms = parse_timestamp(args.iter().cloned(), "--to-unix-ms=");
     let interface_id = parse_interface_id(args.iter().cloned());
+    let scope = parse_scope(args.iter().cloned());
     if let (Some(from), Some(to)) = (from_unix_ms, to_unix_ms) {
         if from > to {
             return Err(anyhow::anyhow!(
@@ -116,6 +131,20 @@ fn main() -> Result<()> {
         from_unix_ms.is_none_or(|from| snapshot.observed_at_unix_ms >= from)
             && to_unix_ms.is_none_or(|to| snapshot.observed_at_unix_ms <= to)
     });
+    if let Some(scope) = scope {
+        let scope = match scope.as_str() {
+            "all" => None,
+            "physical" => Some(TrafficScope::PhysicalInterface),
+            "virtual" => Some(TrafficScope::VirtualInterface),
+            value => return Err(anyhow::anyhow!("invalid --scope value: {value}")),
+        };
+        if let Some(scope) = scope {
+            snapshots = snapshots
+                .into_iter()
+                .map(|snapshot| filter_scope_snapshot(snapshot, scope))
+                .collect();
+        }
+    }
     if let Some(interface_id) = interface_id {
         snapshots = snapshots
             .into_iter()
@@ -137,8 +166,8 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_input, parse_interface_id, parse_limit, parse_summary, parse_timestamp, summarize,
-        TrafficSnapshot,
+        parse_input, parse_interface_id, parse_limit, parse_scope, parse_summary, parse_timestamp,
+        summarize, TrafficSnapshot,
     };
     use traffic_common::{InterfaceCounters, InterfaceSample, TrafficScope};
 
@@ -169,6 +198,15 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn parses_scope() {
+        assert_eq!(
+            parse_scope(vec!["--scope=physical".to_owned()].into_iter()),
+            Some("physical".to_owned())
+        );
+        assert_eq!(parse_scope(vec!["--scope=".to_owned()].into_iter()), None);
     }
 
     #[test]

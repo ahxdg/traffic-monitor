@@ -81,3 +81,9 @@ cargo run -p traffic-poc01 -- --config=traffic-monitor.json
 ```
 
 Command-line options override values loaded from the configuration file.
+
+Validate configuration without starting collection:
+
+```powershell
+cargo run -p traffic-poc01 -- --validate-config --config=traffic-monitor.json
+```

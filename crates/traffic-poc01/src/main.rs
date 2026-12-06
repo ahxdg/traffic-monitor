@@ -38,6 +38,10 @@ fn parse_version(mut args: impl Iterator<Item = String>) -> bool {
     args.any(|arg| arg == "--version" || arg == "-V")
 }
 
+fn parse_validate_config(mut args: impl Iterator<Item = String>) -> bool {
+    args.any(|arg| arg == "--validate-config")
+}
+
 fn print_help() {
     println!("traffic-poc01 {}", env!("CARGO_PKG_VERSION"));
     println!("Collect Windows interface traffic counters as JSONL.");
@@ -52,6 +56,7 @@ fn print_help() {
     println!("  --max-output-bytes=N                Truncate file before exceeding N bytes");
     println!("  --scope=all|physical|virtual        Select interface scope");
     println!("  --up-only                           Exclude disconnected interfaces");
+    println!("  --validate-config                   Validate --config and exit");
     println!("  -h, --help                          Show this help");
     println!("  -V, --version                       Show version");
 }
@@ -166,10 +171,18 @@ fn main() -> Result<()> {
         println!("{}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    let config = parse_config_path(args.iter().cloned())
-        .map(|path| load_config(&path))
+    let config_path = parse_config_path(args.iter().cloned());
+    let config = config_path
+        .as_ref()
+        .map(load_config)
         .transpose()?
         .unwrap_or_default();
+    if parse_validate_config(args.iter().cloned()) {
+        let path = config_path
+            .ok_or_else(|| anyhow::anyhow!("--validate-config requires --config=PATH"))?;
+        println!("configuration is valid: {}", path.display());
+        return Ok(());
+    }
     let interval = parse_interval_override(args.iter().cloned())
         .or(config.interval_ms)
         .unwrap_or(1_000);
@@ -210,7 +223,7 @@ mod cli_tests {
     use super::{
         filter_snapshot, parse_config_path, parse_help, parse_interval_override,
         parse_max_output_bytes, parse_once, parse_output_path, parse_scope_override, parse_up_only,
-        parse_version, validate_config, ScopeFilter,
+        parse_validate_config, parse_version, validate_config, ScopeFilter,
     };
     use std::path::PathBuf;
     use traffic_common::{InterfaceCounters, TrafficScope};
@@ -250,6 +263,16 @@ mod cli_tests {
             parse_scope_override(vec!["--scope=physical".to_owned()].into_iter()),
             Some(ScopeFilter::Physical)
         );
+    }
+
+    #[test]
+    fn parses_validate_config_flag() {
+        assert!(parse_validate_config(
+            vec!["--validate-config".to_owned()].into_iter()
+        ));
+        assert!(!parse_validate_config(
+            vec!["--once".to_owned()].into_iter()
+        ));
     }
 
     #[test]

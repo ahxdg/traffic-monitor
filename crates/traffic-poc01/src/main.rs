@@ -61,9 +61,31 @@ fn parse_config_path(mut args: impl Iterator<Item = String>) -> Option<PathBuf> 
         .filter(|path| !path.as_os_str().is_empty())
 }
 
+fn validate_config(config: PocConfig) -> Result<PocConfig> {
+    if config.interval_ms.is_some_and(|value| value == 0) {
+        anyhow::bail!("config interval_ms must be greater than zero");
+    }
+    if config.max_output_bytes.is_some_and(|value| value == 0) {
+        anyhow::bail!("config max_output_bytes must be greater than zero");
+    }
+    if let Some(scope) = config.scope.as_deref() {
+        if parse_scope_value(scope).is_none() {
+            anyhow::bail!("config scope must be all, physical, or virtual");
+        }
+    }
+    if config
+        .output
+        .as_ref()
+        .is_some_and(|path| path.as_os_str().is_empty())
+    {
+        anyhow::bail!("config output must not be empty");
+    }
+    Ok(config)
+}
+
 fn load_config(path: &PathBuf) -> Result<PocConfig> {
     let content = std::fs::read_to_string(path)?;
-    Ok(serde_json::from_str(&content)?)
+    validate_config(serde_json::from_str(&content)?)
 }
 
 fn parse_scope_value(value: &str) -> Option<ScopeFilter> {
@@ -188,10 +210,31 @@ mod cli_tests {
     use super::{
         filter_snapshot, parse_config_path, parse_help, parse_interval_override,
         parse_max_output_bytes, parse_once, parse_output_path, parse_scope_override, parse_up_only,
-        parse_version, ScopeFilter,
+        parse_version, validate_config, ScopeFilter,
     };
     use std::path::PathBuf;
     use traffic_common::{InterfaceCounters, TrafficScope};
+
+    #[test]
+    fn validates_config_values() {
+        let valid = super::PocConfig {
+            interval_ms: Some(1000),
+            max_output_bytes: Some(1024),
+            scope: Some("physical".to_owned()),
+            ..Default::default()
+        };
+        assert!(validate_config(valid).is_ok());
+        assert!(validate_config(super::PocConfig {
+            interval_ms: Some(0),
+            ..Default::default()
+        })
+        .is_err());
+        assert!(validate_config(super::PocConfig {
+            scope: Some("invalid".to_owned()),
+            ..Default::default()
+        })
+        .is_err());
+    }
 
     #[test]
     fn parses_config_path() {

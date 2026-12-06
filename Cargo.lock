@@ -210,6 +210,7 @@ name = "traffic-query"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "serde",
  "serde_json",
  "traffic-common",
  "traffic-store",

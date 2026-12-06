@@ -23,6 +23,12 @@ Filter-module interfaces are excluded using the Windows `FilterInterface` flag, 
 
 Query the most recent snapshots from a JSONL file:
 
-`powershell
+```powershell
 cargo run -p traffic-query -- --input=traffic.jsonl --limit=10
-` 
+```
+
+Use `--summary` to return aggregate statistics instead of the selected snapshot array:
+
+```powershell
+cargo run -p traffic-query -- --input=traffic.jsonl --limit=100 --summary
+```

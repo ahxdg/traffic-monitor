@@ -31,6 +31,7 @@ if ([IO.Path]::IsPathRooted($OutputDirectory)) {
 $staging = Join-Path $distRoot $packageName
 $archive = Join-Path $distRoot "$packageName.zip"
 $checksum = "$archive.sha256"
+$manifest = Join-Path $distRoot "$packageName.manifest.json"
 
 & $cargo build --workspace --release
 if ($LASTEXITCODE -ne 0) {
@@ -51,5 +52,14 @@ if (Test-Path -LiteralPath $archive) {
 Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $archive -CompressionLevel Optimal
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath $checksum -Value "$hash  $([IO.Path]::GetFileName($archive))"
+$manifestObject = [ordered]@{
+    version = $version
+    platform = 'windows-x64'
+    archive = [IO.Path]::GetFileName($archive)
+    sha256 = $hash
+    files = @(Get-ChildItem -LiteralPath $staging -File | Sort-Object Name | ForEach-Object { param($file) $file.Name })
+}
+$manifestObject | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $manifest
 Write-Output "created $archive"
 Write-Output "created $checksum"
+Write-Output "created $manifest"

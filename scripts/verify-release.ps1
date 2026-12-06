@@ -14,6 +14,20 @@ $actualHash = (Get-FileHash -LiteralPath $ArchivePath -Algorithm SHA256).Hash.To
 if ($expectedHash -ne $actualHash) {
     throw "release checksum mismatch: expected $expectedHash, got $actualHash"
 }
+$manifestPath = Join-Path (Split-Path -Parent $ArchivePath) "$([IO.Path]::GetFileNameWithoutExtension($ArchivePath)).manifest.json"
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    throw "release manifest not found: $manifestPath"
+}
+$manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+if ($manifest.archive -ne [IO.Path]::GetFileName($ArchivePath)) {
+    throw "release manifest archive mismatch"
+}
+if ($manifest.sha256.ToLowerInvariant() -ne $actualHash) {
+    throw "release manifest checksum mismatch"
+}
+if ([string]::IsNullOrWhiteSpace($manifest.version) -or $manifest.platform -ne 'windows-x64') {
+    throw "release manifest metadata is invalid"
+}
 if (-not (Test-Path -LiteralPath $ArchivePath -PathType Leaf)) {
     throw "release archive not found: $ArchivePath"
 }

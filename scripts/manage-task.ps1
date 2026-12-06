@@ -4,7 +4,8 @@ param(
     [string]$Action = 'status',
     [string]$TaskName = 'TrafficMonitor',
     [string]$ExecutablePath,
-    [string]$ConfigPath
+    [string]$ConfigPath,
+    [switch]$NoStart
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,6 +43,10 @@ switch ($Action) {
         if ($PSCmdlet.ShouldProcess($TaskName, 'Create logon scheduled task')) {
             Invoke-Schtasks @('/Create', '/TN', $TaskName, '/TR', $taskCommand, '/SC', 'ONLOGON', '/F')
             Write-Output "installed scheduled task $TaskName"
+            if (-not $NoStart) {
+                Invoke-Schtasks @('/Run', '/TN', $TaskName)
+                Write-Output "started scheduled task $TaskName"
+            }
         }
     }
     'uninstall' {

@@ -126,4 +126,4 @@ powershell -ExecutionPolicy Bypass -File .\manage-task.ps1 -Action stop
 powershell -ExecutionPolicy Bypass -File .\manage-task.ps1 -Action uninstall
 ```
 
-The script only changes the scheduled task named `TrafficMonitor`; it does not install a Windows service. Run `-Action install -WhatIf` to preview the change.
+Installation starts the task immediately; add `-NoStart` to defer the first run. The script only changes the scheduled task named `TrafficMonitor`; it does not install a Windows service. Run `-Action install -WhatIf` to preview the change.

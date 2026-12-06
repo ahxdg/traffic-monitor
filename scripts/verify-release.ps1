@@ -49,4 +49,15 @@ $missing = @($required | Where-Object { $_ -notin $entries })
 if ($missing.Count -gt 0) {
     throw "release archive is missing: $($missing -join ', ')"
 }
+$manifestFiles = @($manifest.files | ForEach-Object { [string]$_ })
+if ($manifestFiles.Count -eq 0) {
+    throw "release manifest file list is empty"
+}
+$missingManifestFiles = @($manifestFiles | Where-Object { $_ -notin $entries })
+if ($missingManifestFiles.Count -gt 0) {
+    throw "manifest files are missing from archive: $($missingManifestFiles -join ', ')"
+}
+if ($manifestFiles.Count -ne $entries.Count) {
+    throw "manifest file count mismatch: manifest=$($manifestFiles.Count), archive=$($entries.Count)"
+}
 Write-Output "verified release archive $ArchivePath"

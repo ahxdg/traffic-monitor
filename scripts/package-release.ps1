@@ -57,7 +57,7 @@ $manifestObject = [ordered]@{
     platform = 'windows-x64'
     archive = [IO.Path]::GetFileName($archive)
     sha256 = $hash
-    files = @(Get-ChildItem -LiteralPath $staging -File | Sort-Object Name | ForEach-Object { param($file) $file.Name })
+    files = @(Get-ChildItem -LiteralPath $staging -File | Sort-Object Name | ForEach-Object { $_.Name })
 }
 $manifestObject | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $manifest
 Write-Output "created $archive"

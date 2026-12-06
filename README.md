@@ -71,6 +71,7 @@ Load PoC-01 defaults from a JSON configuration file:
   "once": false,
   "output": "traffic.jsonl",
   "max_output_bytes": 10485760,
+  "max_output_backups": 3,
   "scope": "physical",
   "up_only": true
 }
@@ -80,7 +81,7 @@ Load PoC-01 defaults from a JSON configuration file:
 cargo run -p traffic-poc01 -- --config=traffic-monitor.json
 ```
 
-Command-line options override values loaded from the configuration file.
+When `max_output_backups` is greater than zero, rollover files are written as `.1`, `.2`, and so on. Command-line options override values loaded from the configuration file.
 
 Validate configuration without starting collection:
 

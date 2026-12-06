@@ -3,6 +3,7 @@
   "once": false,
   "output": "traffic.jsonl",
   "max_output_bytes": 10485760,
+  "max_output_backups": 3,
   "scope": "physical",
   "up_only": true
 }

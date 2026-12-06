@@ -1,20 +1,29 @@
 use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 use std::{
-    fs::{File, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
 };
 
 pub struct JsonlWriter {
     path: PathBuf,
-    file: File,
+    file: Option<File>,
     bytes_written: u64,
     max_bytes: Option<u64>,
+    max_backups: usize,
 }
 
 impl JsonlWriter {
     pub fn open(path: impl AsRef<Path>, max_bytes: Option<u64>) -> Result<Self> {
+        Self::open_with_rotation(path, max_bytes, 0)
+    }
+
+    pub fn open_with_rotation(
+        path: impl AsRef<Path>,
+        max_bytes: Option<u64>,
+        max_backups: usize,
+    ) -> Result<Self> {
         let path = path.as_ref().to_owned();
         let file = OpenOptions::new()
             .create(true)
@@ -24,9 +33,10 @@ impl JsonlWriter {
         let bytes_written = file.metadata()?.len();
         Ok(Self {
             path,
-            file,
+            file: Some(file),
             bytes_written,
             max_bytes,
+            max_backups,
         })
     }
 
@@ -34,23 +44,58 @@ impl JsonlWriter {
         let line = format!("{line}\n");
         if let Some(max_bytes) = self.max_bytes {
             if self.bytes_written > 0 && self.bytes_written + line.len() as u64 > max_bytes {
-                self.file = OpenOptions::new()
-                    .create(true)
-                    .write(true)
-                    .truncate(true)
-                    .open(&self.path)?;
-                self.bytes_written = 0;
+                self.rotate_or_truncate()?;
             }
         }
-        self.file.write_all(line.as_bytes())?;
-        self.file.flush()?;
+        self.file
+            .as_mut()
+            .expect("JSONL writer file must be open")
+            .write_all(line.as_bytes())?;
+        self.file
+            .as_mut()
+            .expect("JSONL writer file must be open")
+            .flush()?;
         self.bytes_written += line.len() as u64;
+        Ok(())
+    }
+
+    fn rotate_or_truncate(&mut self) -> Result<()> {
+        let file = self.file.take().expect("JSONL writer file must be open");
+        file.sync_all()?;
+        drop(file);
+
+        if self.max_backups > 0 {
+            for index in (1..=self.max_backups).rev() {
+                let source = backup_path(&self.path, index);
+                if index == self.max_backups {
+                    if source.exists() {
+                        fs::remove_file(&source)?;
+                    }
+                } else if source.exists() {
+                    fs::rename(&source, backup_path(&self.path, index + 1))?;
+                }
+            }
+            fs::rename(&self.path, backup_path(&self.path, 1))?;
+        }
+
+        self.file = Some(
+            OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(true)
+                .open(&self.path)?,
+        );
+        self.bytes_written = 0;
         Ok(())
     }
 
     pub fn path(&self) -> &Path {
         &self.path
     }
+}
+
+fn backup_path(path: &Path, index: usize) -> PathBuf {
+    PathBuf::from(format!("{}.{}", path.display(), index))
 }
 
 pub fn read_jsonl<T: DeserializeOwned>(path: impl AsRef<Path>) -> Result<Vec<T>> {
@@ -69,6 +114,7 @@ pub fn read_jsonl<T: DeserializeOwned>(path: impl AsRef<Path>) -> Result<Vec<T>>
     }
     Ok(records)
 }
+
 #[cfg(test)]
 mod tests {
     use super::{read_jsonl, JsonlWriter};
@@ -91,6 +137,12 @@ mod tests {
         std::env::temp_dir().join(format!("traffic-store-{suffix}.jsonl"))
     }
 
+    fn remove_files(path: &std::path::Path) {
+        let _ = fs::remove_file(path);
+        let _ = fs::remove_file(format!("{}.1", path.display()));
+        let _ = fs::remove_file(format!("{}.2", path.display()));
+    }
+
     #[test]
     fn reads_jsonl_records() {
         let path = temp_path();
@@ -99,7 +151,7 @@ mod tests {
         drop(writer);
         let records: Vec<Record> = read_jsonl(&path).unwrap();
         assert_eq!(records, vec![Record { value: 7 }]);
-        fs::remove_file(path).unwrap();
+        remove_files(&path);
     }
 
     #[test]
@@ -109,8 +161,27 @@ mod tests {
         writer.write_line("1234567890").unwrap();
         writer.write_line("next").unwrap();
         drop(writer);
-        let content = fs::read_to_string(&path).unwrap();
-        assert_eq!(content, "next\n");
-        fs::remove_file(path).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "next\n");
+        remove_files(&path);
+    }
+
+    #[test]
+    fn rotates_jsonl_backups() {
+        let path = temp_path();
+        let mut writer = JsonlWriter::open_with_rotation(&path, Some(8), 2).unwrap();
+        writer.write_line("first").unwrap();
+        writer.write_line("second").unwrap();
+        writer.write_line("third").unwrap();
+        drop(writer);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "third\n");
+        assert_eq!(
+            fs::read_to_string(format!("{}.1", path.display())).unwrap(),
+            "second\n"
+        );
+        assert_eq!(
+            fs::read_to_string(format!("{}.2", path.display())).unwrap(),
+            "first\n"
+        );
+        remove_files(&path);
     }
 }

@@ -22,6 +22,7 @@ struct PocConfig {
     once: Option<bool>,
     output: Option<PathBuf>,
     max_output_bytes: Option<u64>,
+    max_output_backups: Option<usize>,
     scope: Option<String>,
     up_only: Option<bool>,
 }
@@ -53,7 +54,8 @@ fn print_help() {
     println!("  --interval-ms=MS                    Sampling interval (default: 1000)");
     println!("  --once                              Collect one snapshot and exit");
     println!("  --output=PATH                       Write JSONL to a file");
-    println!("  --max-output-bytes=N                Truncate file before exceeding N bytes");
+    println!("  --max-output-bytes=N                Rotate or truncate before exceeding N bytes");
+    println!("  --max-output-backups=N              Keep N rotated JSONL backups");
     println!("  --scope=all|physical|virtual        Select interface scope");
     println!("  --up-only                           Exclude disconnected interfaces");
     println!("  --validate-config                   Validate --config and exit");
@@ -129,6 +131,9 @@ fn validate_args(args: &[String]) -> Result<()> {
             value if value.starts_with("--max-output-bytes=") => {
                 value[19..].parse::<u64>().is_ok_and(|number| number > 0)
             }
+            value if value.starts_with("--max-output-backups=") => {
+                value[21..].parse::<usize>().is_ok()
+            }
             value if value.starts_with("--scope=") => parse_scope_value(&value[8..]).is_some(),
             _ => false,
         };
@@ -171,6 +176,12 @@ fn parse_max_output_bytes(args: impl Iterator<Item = String>) -> Option<u64> {
             .filter(|value| *value > 0)
     })
     .next()
+}
+fn parse_max_output_backups(mut args: impl Iterator<Item = String>) -> Option<usize> {
+    args.find_map(|arg| {
+        arg.strip_prefix("--max-output-backups=")
+            .and_then(|value| value.parse::<usize>().ok())
+    })
 }
 
 fn write_snapshot(output: &mut Option<JsonlWriter>, json: &str) -> Result<()> {
@@ -218,8 +229,11 @@ fn main() -> Result<()> {
     let up_only = parse_up_only(args.iter().cloned()) || config.up_only.unwrap_or(false);
     let output_path = parse_output_path(args.iter().cloned()).or(config.output);
     let max_output_bytes = parse_max_output_bytes(args.iter().cloned()).or(config.max_output_bytes);
+    let max_output_backups = parse_max_output_backups(args.iter().cloned())
+        .or(config.max_output_backups)
+        .unwrap_or(0);
     let mut output = output_path
-        .map(|path| JsonlWriter::open(path, max_output_bytes))
+        .map(|path| JsonlWriter::open_with_rotation(path, max_output_bytes, max_output_backups))
         .transpose()?;
     let (shutdown_tx, shutdown_rx) = mpsc::channel();
     ctrlc::set_handler(move || {
@@ -247,8 +261,9 @@ fn main() -> Result<()> {
 mod cli_tests {
     use super::{
         filter_snapshot, parse_config_path, parse_help, parse_interval_override,
-        parse_max_output_bytes, parse_once, parse_output_path, parse_scope_override, parse_up_only,
-        parse_validate_config, parse_version, validate_args, validate_config, ScopeFilter,
+        parse_max_output_backups, parse_max_output_bytes, parse_once, parse_output_path,
+        parse_scope_override, parse_up_only, parse_validate_config, parse_version, validate_args,
+        validate_config, ScopeFilter,
     };
     use std::path::PathBuf;
     use traffic_common::{InterfaceCounters, TrafficScope};
@@ -410,6 +425,14 @@ mod cli_tests {
     fn parses_positive_output_limit() {
         let args = vec!["--max-output-bytes=4096".to_owned()].into_iter();
         assert_eq!(parse_max_output_bytes(args), Some(4096));
+    }
+
+    #[test]
+    fn parses_output_backups() {
+        assert_eq!(
+            parse_max_output_backups(vec!["--max-output-backups=2".to_owned()].into_iter()),
+            Some(2)
+        );
     }
 
     #[test]

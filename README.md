@@ -114,3 +114,4 @@ The Windows CI workflow runs formatting, tests, release build, and packaging che
 CI also runs a Windows collection-to-query smoke test.
 Copy `traffic-monitor.example.json` to `traffic-monitor.json` and run `--validate-config` before collection.
 Push a `v*` tag to produce a downloadable tagged build artifact.
+The release package includes the MIT `LICENSE` file.

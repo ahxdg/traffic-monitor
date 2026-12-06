@@ -36,6 +36,7 @@ New-Item -ItemType Directory -Force -Path $staging | Out-Null
 Copy-Item -LiteralPath (Join-Path $repoRoot "target\release\traffic-poc01.exe") -Destination $staging -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot "target\release\traffic-query.exe") -Destination $staging -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot "README.md") -Destination $staging -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE") -Destination $staging -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot "traffic-monitor.example.json") -Destination $staging -Force
 if (Test-Path -LiteralPath $archive) {
     Remove-Item -LiteralPath $archive -Force

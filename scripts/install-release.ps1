@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($SourceDirectory)) { $SourceDirectory = $PSScriptRoot }
 $source = [IO.Path]::GetFullPath($SourceDirectory)
 $destination = [IO.Path]::GetFullPath($InstallDirectory)
+$destinationExisted = Test-Path -LiteralPath $destination -PathType Container
 $collector = Join-Path $destination 'traffic-poc01.exe'
 $config = Join-Path $destination 'traffic-monitor.json'
 $taskScript = Join-Path $destination 'manage-task.ps1'
@@ -44,17 +45,24 @@ switch ($Action) {
             }
         }
         if (-not $WhatIfPreference) {
-            New-Item -ItemType Directory -Force -Path $destination | Out-Null
-            Copy-Item -LiteralPath (Join-Path $source 'traffic-poc01.exe') -Destination $destination -Force
-            Copy-Item -LiteralPath (Join-Path $source 'traffic-query.exe') -Destination $destination -Force
-            Copy-Item -LiteralPath (Join-Path $source 'manage-task.ps1') -Destination $destination -Force
-            if (-not (Test-Path -LiteralPath $config)) {
-                Copy-Item -LiteralPath (Join-Path $source 'traffic-monitor.example.json') -Destination $config
+            try {
+                New-Item -ItemType Directory -Force -Path $destination | Out-Null
+                Copy-Item -LiteralPath (Join-Path $source 'traffic-poc01.exe') -Destination $destination -Force
+                Copy-Item -LiteralPath (Join-Path $source 'traffic-query.exe') -Destination $destination -Force
+                Copy-Item -LiteralPath (Join-Path $source 'manage-task.ps1') -Destination $destination -Force
+                if (-not (Test-Path -LiteralPath $config)) {
+                    Copy-Item -LiteralPath (Join-Path $source 'traffic-monitor.example.json') -Destination $config
+                }
+                & $collector --validate-config --config=$config
+                if ($LASTEXITCODE -ne 0) { throw "configuration validation failed with exit code $LASTEXITCODE" }
+                if (-not $SkipTask) { Invoke-TaskScript -TaskAction install }
+                Write-Output "installed traffic-monitor to $destination"
+            } catch {
+                if (-not $destinationExisted -and (Test-Path -LiteralPath $destination)) {
+                    Remove-Item -LiteralPath $destination -Recurse -Force
+                }
+                throw
             }
-            & $collector --validate-config --config=$config
-            if ($LASTEXITCODE -ne 0) { throw "configuration validation failed with exit code $LASTEXITCODE" }
-            if (-not $SkipTask) { Invoke-TaskScript -TaskAction install }
-            Write-Output "installed traffic-monitor to $destination"
         }
     }
     'uninstall' {

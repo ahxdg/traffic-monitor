@@ -44,6 +44,26 @@ jobs:
           $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
           .\scripts\verify-release.ps1 -ArchivePath $archive.FullName
 
+      - name: Smoke test tagged binaries and manifest
+        shell: pwsh
+        run: |
+          $tagVersion = $env:GITHUB_REF_NAME -replace '^v', ''
+          $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
+          $source = Join-Path $env:RUNNER_TEMP "traffic-monitor-tagged-package"
+          if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
+          $manifestPath = Join-Path (Split-Path -Parent $archive.FullName) "$($archive.BaseName).manifest.json"
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+          if ($manifest.version -ne $tagVersion) { throw "manifest version mismatch" }
+          $sourceCommit = (git rev-parse HEAD).Trim()
+          if ($manifest.source_commit -ne $sourceCommit) { throw "manifest source commit mismatch" }
+          $collectorVersion = (& (Join-Path $source "traffic-poc01.exe") --version) -join " "
+          $queryVersion = (& (Join-Path $source "traffic-query.exe") --version) -join " "
+          if ($collectorVersion -notmatch [regex]::Escape($tagVersion)) { throw "collector version mismatch" }
+          if ($queryVersion -notmatch [regex]::Escape($tagVersion)) { throw "query version mismatch" }
+          $config = Join-Path $source "traffic-monitor.example.json"
+          & (Join-Path $source "traffic-poc01.exe") --validate-config --config=$config
+          if ($LASTEXITCODE -ne 0) { throw "tagged configuration validation failed" }
       - name: Smoke test portable installer
         shell: pwsh
         run: |

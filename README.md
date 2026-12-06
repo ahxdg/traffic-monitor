@@ -111,3 +111,4 @@ powershell -ExecutionPolicy Bypass -File scripts/package-release.ps1
 ## CI
 
 The Windows CI workflow runs formatting, tests, release build, and packaging checks.
+CI also runs a Windows collection-to-query smoke test.

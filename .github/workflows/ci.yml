@@ -29,6 +29,17 @@ jobs:
       - name: Build release
         run: cargo build --workspace --release
 
+      - name: Run Windows collection smoke test
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "traffic-monitor-ci.jsonl"
+          cargo run -p traffic-poc01 -- --once --output=$output
+          $summary = cargo run -p traffic-query -- --input=$output --limit=1 --summary | ConvertFrom-Json
+          if ($summary.snapshot_count -ne 1) {
+            throw "unexpected snapshot count: $($summary.snapshot_count)"
+          }
+          Write-Output "validated snapshot_count=$($summary.snapshot_count)"
+
       - name: Package release
         shell: pwsh
         run: .\scripts\package-release.ps1 -OutputDirectory dist

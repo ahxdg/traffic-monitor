@@ -16,6 +16,32 @@ fn parse_summary(mut args: impl Iterator<Item = String>) -> bool {
     args.any(|arg| arg == "--summary")
 }
 
+fn parse_help(mut args: impl Iterator<Item = String>) -> bool {
+    args.any(|arg| arg == "--help" || arg == "-h")
+}
+
+fn parse_version(mut args: impl Iterator<Item = String>) -> bool {
+    args.any(|arg| arg == "--version" || arg == "-V")
+}
+
+fn print_help() {
+    println!("traffic-query {}", env!("CARGO_PKG_VERSION"));
+    println!("Query traffic snapshots stored as JSONL.");
+    println!();
+    println!("Usage: traffic-query --input=PATH [OPTIONS]");
+    println!();
+    println!("Options:");
+    println!("  --input=PATH                         JSONL input file (required)");
+    println!("  --from-unix-ms=MS                    Inclusive start timestamp");
+    println!("  --to-unix-ms=MS                      Inclusive end timestamp");
+    println!("  --interface-id=ID                    Keep one interface");
+    println!("  --scope=all|physical|virtual         Filter interface scope");
+    println!("  --limit=N                            Keep the most recent N snapshots");
+    println!("  --summary                            Output aggregate statistics");
+    println!("  -h, --help                           Show this help");
+    println!("  -V, --version                        Show version");
+}
+
 fn parse_input(args: impl Iterator<Item = String>) -> Option<String> {
     args.filter_map(|arg| arg.strip_prefix("--input=").map(str::to_owned))
         .find(|path| !path.is_empty())
@@ -111,6 +137,14 @@ fn summarize(snapshots: &[TrafficSnapshot]) -> HistorySummary {
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if parse_help(args.iter().cloned()) {
+        print_help();
+        return Ok(());
+    }
+    if parse_version(args.iter().cloned()) {
+        println!("{}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     let input = parse_input(args.iter().cloned())
         .ok_or_else(|| anyhow::anyhow!("missing required --input=PATH argument"))?;
     let limit = parse_limit(args.iter().cloned());
@@ -166,10 +200,18 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_input, parse_interface_id, parse_limit, parse_scope, parse_summary, parse_timestamp,
-        summarize, TrafficSnapshot,
+        parse_help, parse_input, parse_interface_id, parse_limit, parse_scope, parse_summary,
+        parse_timestamp, parse_version, summarize, TrafficSnapshot,
     };
     use traffic_common::{InterfaceCounters, InterfaceSample, TrafficScope};
+
+    #[test]
+    fn parses_help_and_version_flags() {
+        assert!(parse_help(vec!["--help".to_owned()].into_iter()));
+        assert!(parse_help(vec!["-h".to_owned()].into_iter()));
+        assert!(parse_version(vec!["--version".to_owned()].into_iter()));
+        assert!(parse_version(vec!["-V".to_owned()].into_iter()));
+    }
 
     #[test]
     fn parses_summary_flag() {

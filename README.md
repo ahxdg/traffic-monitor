@@ -50,3 +50,9 @@ Filter history by interface scope:
 ```powershell
 cargo run -p traffic-query -- --input=traffic.jsonl --scope=physical --summary
 ```
+
+Show all query options:
+
+```powershell
+cargo run -p traffic-query -- --help
+```

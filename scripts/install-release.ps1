@@ -45,8 +45,11 @@ switch ($Action) {
             }
         }
         if (-not $WhatIfPreference) {
+            $sourceCollector = Join-Path $source 'traffic-poc01.exe'
+            $sourceConfig = Join-Path $source 'traffic-monitor.example.json'
+            & $sourceCollector --validate-config --config=$sourceConfig
+            if ($LASTEXITCODE -ne 0) { throw "source configuration validation failed with exit code $LASTEXITCODE" }
             if (Test-Path -LiteralPath $config -PathType Leaf) {
-                $sourceCollector = Join-Path $source 'traffic-poc01.exe'
                 & $sourceCollector --validate-config --config=$config
                 if ($LASTEXITCODE -ne 0) { throw "configuration validation failed with exit code $LASTEXITCODE" }
             }

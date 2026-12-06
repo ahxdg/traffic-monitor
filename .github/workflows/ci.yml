@@ -135,14 +135,14 @@ jobs:
           .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask
           if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-poc01.exe"))) { throw "collector was not installed" }
           if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-monitor.json"))) { throw "config was not initialized" }
-          Set-Content -LiteralPath (Join-Path $target "traffic-monitor.json") -Value '{"interval_ms":2000,"once":false,"output":"custom.jsonl","max_output_bytes":10485760,"max_output_backups":3,"scope":"all","up_only":false}'
+          Set-Content -LiteralPath (Join-Path $target "traffic-monitor.json") -Encoding utf8NoBOM -Value '{"interval_ms":2000,"once":false,"output":"custom.jsonl","max_output_bytes":10485760,"max_output_backups":3,"scope":"all","up_only":false}'
           .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask
           $preservedConfig = Get-Content -LiteralPath (Join-Path $target "traffic-monitor.json") -Raw | ConvertFrom-Json
           if ($preservedConfig.interval_ms -ne 2000 -or $preservedConfig.scope -ne "all") { throw "existing configuration was overwritten" }
           .\scripts\install-release.ps1 -Action uninstall -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
           if (Test-Path -LiteralPath (Join-Path $target "traffic-poc01.exe")) { throw "collector was not uninstalled" }
           if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-monitor.json"))) { throw "config was not preserved" }
-          Set-Content -LiteralPath (Join-Path $target "traffic.jsonl") -Value '{"snapshot":true}'
+          Set-Content -LiteralPath (Join-Path $target "traffic.jsonl") -Encoding utf8NoBOM -Value '{"snapshot":true}'
           if (-not (Test-Path -LiteralPath (Join-Path $target "traffic.jsonl"))) { throw "history fixture was not created" }
           .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask
           .\scripts\install-release.ps1 -Action uninstall -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
@@ -160,7 +160,7 @@ jobs:
           if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force }
           if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
-          Set-Content -LiteralPath (Join-Path $source "traffic-monitor.example.json") -Value '{ invalid'
+          Set-Content -LiteralPath (Join-Path $source "traffic-monitor.example.json") -Encoding utf8NoBOM -Value '{ invalid'
           try {
             .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
             throw "invalid configuration was unexpectedly accepted"
@@ -178,7 +178,7 @@ jobs:
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
           .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask
           $before = (Get-FileHash -LiteralPath (Join-Path $target "traffic-poc01.exe")).Hash
-          Set-Content -LiteralPath (Join-Path $target "traffic-monitor.json") -Value '{ invalid'
+          Set-Content -LiteralPath (Join-Path $target "traffic-monitor.json") -Encoding utf8NoBOM -Value '{ invalid'
           $installFailed = $false
           try {
             .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask

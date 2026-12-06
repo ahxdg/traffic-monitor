@@ -93,3 +93,11 @@ Filter history by the readable interface name:
 ```powershell
 cargo run -p traffic-query -- --input=traffic.jsonl --interface-name=WLAN --summary
 ```
+
+## Release build
+
+Build optimized workspace binaries:
+
+```powershell
+cargo build --workspace --release
+```

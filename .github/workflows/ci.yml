@@ -1,0 +1,41 @@
+name: Windows CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: rustfmt
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run tests
+        run: cargo test --workspace
+
+      - name: Check workspace
+        run: cargo check
+
+      - name: Build release
+        run: cargo build --workspace --release
+
+      - name: Package release
+        shell: pwsh
+        run: .\scripts\package-release.ps1 -OutputDirectory dist
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: traffic-monitor-windows-x64
+          path: dist/*.zip
+          if-no-files-found: error

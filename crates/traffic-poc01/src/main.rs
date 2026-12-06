@@ -1,12 +1,18 @@
 use anyhow::{Context, Result};
 use std::{
     fs::{File, OpenOptions},
-    io::{self, Write},
+    io::{self, Seek, SeekFrom, Write},
     path::PathBuf,
     sync::mpsc,
     time::Duration,
 };
 use traffic_common::RateTracker;
+
+struct JsonlOutput {
+    file: File,
+    bytes_written: u64,
+    max_bytes: Option<u64>,
+}
 
 fn parse_interval_ms(args: impl Iterator<Item = String>) -> u64 {
     args.filter_map(|arg| {
@@ -27,26 +33,51 @@ fn parse_output_path(mut args: impl Iterator<Item = String>) -> Option<PathBuf> 
         .filter(|path| !path.as_os_str().is_empty())
 }
 
-fn open_output(path: Option<PathBuf>) -> Result<Option<File>> {
+fn parse_max_output_bytes(args: impl Iterator<Item = String>) -> Option<u64> {
+    args.filter_map(|arg| {
+        arg.strip_prefix("--max-output-bytes=")
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|value| *value > 0)
+    })
+    .next()
+}
+
+fn open_output(path: Option<PathBuf>, max_bytes: Option<u64>) -> Result<Option<JsonlOutput>> {
     path.map(|path| {
-        OpenOptions::new()
+        let file = OpenOptions::new()
             .create(true)
             .append(true)
             .open(&path)
-            .with_context(|| format!("failed to open output file {}", path.display()))
+            .with_context(|| format!("failed to open output file {}", path.display()))?;
+        let bytes_written = file.metadata()?.len();
+        Ok(JsonlOutput {
+            file,
+            bytes_written,
+            max_bytes,
+        })
     })
     .transpose()
 }
 
-fn write_snapshot(output: &mut Option<File>, json: &str) -> Result<()> {
+fn write_snapshot(output: &mut Option<JsonlOutput>, json: &str) -> Result<()> {
+    let line = format!("{json}\n");
     match output {
-        Some(file) => {
-            writeln!(file, "{json}")?;
-            file.flush()?;
+        Some(output) => {
+            if let Some(max_bytes) = output.max_bytes {
+                if output.bytes_written > 0 && output.bytes_written + line.len() as u64 > max_bytes
+                {
+                    output.file.set_len(0)?;
+                    output.file.seek(SeekFrom::Start(0))?;
+                    output.bytes_written = 0;
+                }
+            }
+            output.file.write_all(line.as_bytes())?;
+            output.file.flush()?;
+            output.bytes_written += line.len() as u64;
         }
         None => {
             let mut stdout = io::stdout().lock();
-            writeln!(stdout, "{json}")?;
+            stdout.write_all(line.as_bytes())?;
             stdout.flush()?;
         }
     }
@@ -57,7 +88,9 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let interval = parse_interval_ms(args.iter().cloned());
     let once = parse_once(args.iter().cloned());
-    let mut output = open_output(parse_output_path(args.iter().cloned()))?;
+    let output_path = parse_output_path(args.iter().cloned());
+    let max_output_bytes = parse_max_output_bytes(args.iter().cloned());
+    let mut output = open_output(output_path, max_output_bytes)?;
     let (shutdown_tx, shutdown_rx) = mpsc::channel();
     ctrlc::set_handler(move || {
         let _ = shutdown_tx.send(());
@@ -80,9 +113,10 @@ fn main() -> Result<()> {
     }
     Ok(())
 }
+
 #[cfg(test)]
 mod cli_tests {
-    use super::{parse_interval_ms, parse_once, parse_output_path};
+    use super::{parse_interval_ms, parse_max_output_bytes, parse_once, parse_output_path};
     use std::path::PathBuf;
 
     #[test]
@@ -118,5 +152,17 @@ mod cli_tests {
     fn ignores_empty_output_path() {
         let args = vec!["--output=".to_owned()].into_iter();
         assert_eq!(parse_output_path(args), None);
+    }
+
+    #[test]
+    fn parses_positive_output_limit() {
+        let args = vec!["--max-output-bytes=4096".to_owned()].into_iter();
+        assert_eq!(parse_max_output_bytes(args), Some(4096));
+    }
+
+    #[test]
+    fn ignores_invalid_output_limit() {
+        let args = vec!["--max-output-bytes=0".to_owned()].into_iter();
+        assert_eq!(parse_max_output_bytes(args), None);
     }
 }

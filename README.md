@@ -15,4 +15,4 @@ cargo run -p traffic-poc01 --release -- --once
 
 With `--once`, the program collects one snapshot and exits; otherwise it continues until Ctrl+C. Each output is a traffic snapshot containing an `observed_at_unix_ms` timestamp, per-interface cumulative `rx_bytes` and `tx_bytes` counters, calculated `rx_bytes_per_sec` and `tx_bytes_per_sec` rates, cross-interface total rates, and counter rollback flags. The first sample has no rate; a rate is also omitted when either counter moves backwards.
 
-The program is expected to run on Windows; on other hosts the crate compiles but returns a clear unsupported-platform error.
+Filter-module interfaces are excluded using the Windows `FilterInterface` flag, preventing WFP layers from duplicating traffic counters. The program is expected to run on Windows; on other hosts the crate compiles but returns a clear unsupported-platform error.

@@ -7,12 +7,13 @@ mod native {
     use windows::Win32::NetworkManagement::IpHelper::{
         FreeMibTable, GetIfTable2, MIB_IF_ROW2, MIB_IF_TABLE2,
     };
-
     use windows::Win32::NetworkManagement::Ndis::IF_OPER_STATUS;
 
     const IF_TYPE_ETHERNET_CSMACD: u32 = 6;
     const IF_TYPE_IEEE80211: u32 = 71;
     const IF_OPER_STATUS_UP: i32 = 1;
+    const HARDWARE_INTERFACE_FLAG: u8 = 1 << 0;
+    const FILTER_INTERFACE_FLAG: u8 = 1 << 1;
 
     fn wide_string(value: &[u16]) -> String {
         let length = value.iter().position(|c| *c == 0).unwrap_or(value.len());
@@ -20,8 +21,11 @@ mod native {
     }
 
     fn scope(row: &MIB_IF_ROW2) -> TrafficScope {
-        match row.Type {
-            IF_TYPE_ETHERNET_CSMACD | IF_TYPE_IEEE80211 => TrafficScope::PhysicalInterface,
+        match (
+            row.Type,
+            row.InterfaceAndOperStatusFlags._bitfield & HARDWARE_INTERFACE_FLAG != 0,
+        ) {
+            (IF_TYPE_ETHERNET_CSMACD | IF_TYPE_IEEE80211, true) => TrafficScope::PhysicalInterface,
             _ => TrafficScope::VirtualInterface,
         }
     }
@@ -30,6 +34,7 @@ mod native {
         let table = &*table;
         let rows = std::slice::from_raw_parts(table.Table.as_ptr(), table.NumEntries as usize);
         rows.iter()
+            .filter(|row| row.InterfaceAndOperStatusFlags._bitfield & FILTER_INTERFACE_FLAG == 0)
             .map(|row| InterfaceCounters {
                 interface_id: format!("luid:{}", row.InterfaceLuid.Value),
                 name: wide_string(&row.Alias),

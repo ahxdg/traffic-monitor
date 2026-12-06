@@ -161,12 +161,12 @@ jobs:
           if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
           Set-Content -LiteralPath (Join-Path $source "traffic-monitor.example.json") -Encoding utf8NoBOM -Value '{ invalid'
-          $installFailed = $false
-          try {
-            .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask 2>$null
-          } catch {
-            $installFailed = $true
-          }
+          $installer = (Resolve-Path .\scripts\install-release.ps1).Path
+          $errorLog = Join-Path $env:RUNNER_TEMP "traffic-monitor-invalid-install.err"
+          $outputLog = Join-Path $env:RUNNER_TEMP "traffic-monitor-invalid-install.out"
+          $process = Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList @('-NoProfile', '-File', $installer, '-Action', 'install', '-SourceDirectory', $source, '-InstallDirectory', $target, '-TaskName', 'TrafficMonitorCi', '-SkipTask') -Wait -PassThru -RedirectStandardError $errorLog -RedirectStandardOutput $outputLog
+          $installFailed = $process.ExitCode -ne 0
+          Remove-Item -LiteralPath $errorLog, $outputLog -Force -ErrorAction SilentlyContinue
           if (-not $installFailed) { throw "invalid configuration was unexpectedly accepted" }
           if (Test-Path -LiteralPath $target) { throw "failed installation left target directory behind" }
       - name: Verify upgrade rollback on invalid existing config
@@ -181,12 +181,12 @@ jobs:
           .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask
           $before = (Get-FileHash -LiteralPath (Join-Path $target "traffic-poc01.exe")).Hash
           Set-Content -LiteralPath (Join-Path $target "traffic-monitor.json") -Encoding utf8NoBOM -Value '{ invalid'
-          $installFailed = $false
-          try {
-            .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask 2>$null
-          } catch {
-            $installFailed = $true
-          }
+          $installer = (Resolve-Path .\scripts\install-release.ps1).Path
+          $errorLog = Join-Path $env:RUNNER_TEMP "traffic-monitor-upgrade-install.err"
+          $outputLog = Join-Path $env:RUNNER_TEMP "traffic-monitor-upgrade-install.out"
+          $process = Start-Process -FilePath (Get-Command pwsh).Source -ArgumentList @('-NoProfile', '-File', $installer, '-Action', 'install', '-SourceDirectory', $source, '-InstallDirectory', $target, '-TaskName', 'TrafficMonitorCi', '-NoStart', '-SkipTask') -Wait -PassThru -RedirectStandardError $errorLog -RedirectStandardOutput $outputLog
+          $installFailed = $process.ExitCode -ne 0
+          Remove-Item -LiteralPath $errorLog, $outputLog -Force -ErrorAction SilentlyContinue
           if (-not $installFailed) { throw "invalid existing configuration was unexpectedly accepted" }
           $after = (Get-FileHash -LiteralPath (Join-Path $target "traffic-poc01.exe")).Hash
           if ($before -ne $after) { throw "collector was replaced before existing config validation" }

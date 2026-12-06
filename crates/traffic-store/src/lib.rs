@@ -1,7 +1,8 @@
 use anyhow::{Context, Result};
+use serde::de::DeserializeOwned;
 use std::{
     fs::{File, OpenOptions},
-    io::Write,
+    io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
 };
 
@@ -52,13 +53,35 @@ impl JsonlWriter {
     }
 }
 
+pub fn read_jsonl<T: DeserializeOwned>(path: impl AsRef<Path>) -> Result<Vec<T>> {
+    let path = path.as_ref();
+    let file = File::open(path)
+        .with_context(|| format!("failed to open input file {}", path.display()))?;
+    let mut records = Vec::new();
+    for (index, line) in BufReader::new(file).lines().enumerate() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let record = serde_json::from_str(&line)
+            .with_context(|| format!("failed to parse JSONL line {}", index + 1))?;
+        records.push(record);
+    }
+    Ok(records)
+}
 #[cfg(test)]
 mod tests {
-    use super::JsonlWriter;
+    use super::{read_jsonl, JsonlWriter};
+    use serde::{Deserialize, Serialize};
     use std::{
         fs,
         time::{SystemTime, UNIX_EPOCH},
     };
+
+    #[derive(Debug, Deserialize, Serialize, PartialEq)]
+    struct Record {
+        value: u32,
+    }
 
     fn temp_path() -> std::path::PathBuf {
         let suffix = SystemTime::now()
@@ -66,6 +89,17 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir().join(format!("traffic-store-{suffix}.jsonl"))
+    }
+
+    #[test]
+    fn reads_jsonl_records() {
+        let path = temp_path();
+        let mut writer = JsonlWriter::open(&path, None).unwrap();
+        writer.write_line(r#"{"value": 7}"#).unwrap();
+        drop(writer);
+        let records: Vec<Record> = read_jsonl(&path).unwrap();
+        assert_eq!(records, vec![Record { value: 7 }]);
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

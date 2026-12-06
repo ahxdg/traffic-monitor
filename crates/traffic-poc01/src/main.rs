@@ -90,9 +90,13 @@ fn validate_config(config: PocConfig) -> Result<PocConfig> {
     Ok(config)
 }
 
+fn parse_config_content(content: &str) -> Result<PocConfig> {
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
+    validate_config(serde_json::from_str(content)?)
+}
+
 fn load_config(path: &PathBuf) -> Result<PocConfig> {
-    let content = std::fs::read_to_string(path)?;
-    validate_config(serde_json::from_str(&content)?)
+    parse_config_content(&std::fs::read_to_string(path)?)
 }
 
 fn parse_scope_value(value: &str) -> Option<ScopeFilter> {
@@ -287,6 +291,15 @@ mod cli_tests {
             ..Default::default()
         })
         .is_err());
+    }
+
+    #[test]
+    fn accepts_utf8_bom_in_config() {
+        let config =
+            super::parse_config_content("\u{feff}{\"interval_ms\":1000,\"scope\":\"all\"}")
+                .expect("UTF-8 BOM should be ignored before JSON parsing");
+        assert_eq!(config.interval_ms, Some(1000));
+        assert_eq!(config.scope.as_deref(), Some("all"));
     }
 
     #[test]

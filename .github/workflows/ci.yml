@@ -161,12 +161,14 @@ jobs:
           if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
           Set-Content -LiteralPath (Join-Path $source "traffic-monitor.example.json") -Encoding utf8NoBOM -Value '{ invalid'
+          $installFailed = $false
           try {
             .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask 2>$null
-            throw "invalid configuration was unexpectedly accepted"
           } catch {
-            if (Test-Path -LiteralPath $target) { throw "failed installation left target directory behind" }
+            $installFailed = $true
           }
+          if (-not $installFailed) { throw "invalid configuration was unexpectedly accepted" }
+          if (Test-Path -LiteralPath $target) { throw "failed installation left target directory behind" }
       - name: Verify upgrade rollback on invalid existing config
         shell: pwsh
         run: |

@@ -38,6 +38,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot "target\release\traffic-query.exe") 
 Copy-Item -LiteralPath (Join-Path $repoRoot "README.md") -Destination $staging -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE") -Destination $staging -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot "traffic-monitor.example.json") -Destination $staging -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot "scripts\manage-task.ps1") -Destination $staging -Force
 if (Test-Path -LiteralPath $archive) {
     Remove-Item -LiteralPath $archive -Force
 }

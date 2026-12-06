@@ -23,6 +23,8 @@ if ([string]::IsNullOrWhiteSpace($version)) {
     throw "version must not be empty"
 }
 $packageName = "traffic-monitor-$version-windows-x64"
+$sourceCommit = (& git -C $repoRoot rev-parse HEAD 2>$null).Trim()
+if ($LASTEXITCODE -ne 0 -or $sourceCommit -notmatch '^[0-9a-f]{40}$') { $sourceCommit = 'unknown' }
 if ([IO.Path]::IsPathRooted($OutputDirectory)) {
     $distRoot = [IO.Path]::GetFullPath($OutputDirectory)
 } else {
@@ -53,7 +55,9 @@ Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $archive -Compr
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath $checksum -Value "$hash  $([IO.Path]::GetFileName($archive))"
 $manifestObject = [ordered]@{
+    schema = 1
     version = $version
+    source_commit = $sourceCommit
     platform = 'windows-x64'
     archive = [IO.Path]::GetFileName($archive)
     sha256 = $hash

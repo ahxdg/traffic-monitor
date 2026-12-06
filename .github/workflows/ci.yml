@@ -98,6 +98,10 @@ jobs:
           $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
           $expectedName = "traffic-monitor-$version-windows-x64.zip"
           if ($archive.Name -ne $expectedName) { throw "archive version mismatch: expected $expectedName, got $($archive.Name)" }
+          $sourceCommit = (git rev-parse HEAD).Trim()
+          $manifestPath = Join-Path (Split-Path -Parent $archive.FullName) "$($archive.BaseName).manifest.json"
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+          if ($manifest.source_commit -ne $sourceCommit) { throw "manifest source commit mismatch" }
           $source = Join-Path $env:RUNNER_TEMP "traffic-monitor-version-package"
           if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force }
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source

@@ -5,6 +5,9 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: write
+
 jobs:
   package:
     runs-on: windows-latest
@@ -79,6 +82,14 @@ jobs:
           .\scripts\install-release.ps1 -Action uninstall -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
           if (Test-Path -LiteralPath (Join-Path $target "traffic-poc01.exe")) { throw "collector was not uninstalled" }
           if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-monitor.json"))) { throw "config was not preserved" }
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @(Get-ChildItem -LiteralPath dist -File | Where-Object { $_.Extension -in @('.zip', '.sha256', '.json') } | ForEach-Object { $_.FullName })
+          if ($files.Count -ne 3) { throw "unexpected release file count: $($files.Count)" }
+          gh release create $env:GITHUB_REF_NAME @files --verify-tag --generate-notes
       - name: Upload tagged build artifact
         uses: actions/upload-artifact@v4
         with:

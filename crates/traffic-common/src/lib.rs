@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::{collections::HashMap, time::Instant};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum TrafficScope {
@@ -14,4 +15,129 @@ pub struct InterfaceCounters {
     pub is_up: bool,
     pub rx_bytes: u64,
     pub tx_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InterfaceSample {
+    #[serde(flatten)]
+    pub counters: InterfaceCounters,
+    pub rx_bytes_per_sec: Option<f64>,
+    pub tx_bytes_per_sec: Option<f64>,
+    pub rx_counter_rollback: bool,
+    pub tx_counter_rollback: bool,
+    pub counter_rollback: bool,
+}
+
+#[derive(Debug)]
+struct PreviousSample {
+    counters: InterfaceCounters,
+    observed_at: Instant,
+}
+
+#[derive(Debug, Default)]
+pub struct RateTracker {
+    previous: HashMap<String, PreviousSample>,
+}
+
+impl RateTracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn update(
+        &mut self,
+        snapshot: Vec<InterfaceCounters>,
+        observed_at: Instant,
+    ) -> Vec<InterfaceSample> {
+        snapshot
+            .into_iter()
+            .map(|counters| {
+                let previous_sample = self.previous.get(&counters.interface_id);
+                let rx_counter_rollback = previous_sample
+                    .is_some_and(|sample| counters.rx_bytes < sample.counters.rx_bytes);
+                let tx_counter_rollback = previous_sample
+                    .is_some_and(|sample| counters.tx_bytes < sample.counters.tx_bytes);
+                let counter_rollback = rx_counter_rollback || tx_counter_rollback;
+
+                let (rx_bytes_per_sec, tx_bytes_per_sec) = match previous_sample {
+                    Some(sample) if !counter_rollback => {
+                        let elapsed = observed_at.duration_since(sample.observed_at).as_secs_f64();
+                        if elapsed > 0.0 {
+                            (
+                                Some(
+                                    (counters.rx_bytes - sample.counters.rx_bytes) as f64 / elapsed,
+                                ),
+                                Some(
+                                    (counters.tx_bytes - sample.counters.tx_bytes) as f64 / elapsed,
+                                ),
+                            )
+                        } else {
+                            (None, None)
+                        }
+                    }
+                    _ => (None, None),
+                };
+
+                self.previous.insert(
+                    counters.interface_id.clone(),
+                    PreviousSample {
+                        counters: counters.clone(),
+                        observed_at,
+                    },
+                );
+
+                InterfaceSample {
+                    counters,
+                    rx_bytes_per_sec,
+                    tx_bytes_per_sec,
+                    rx_counter_rollback,
+                    tx_counter_rollback,
+                    counter_rollback,
+                }
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn counters(rx_bytes: u64, tx_bytes: u64) -> InterfaceCounters {
+        InterfaceCounters {
+            interface_id: "luid:1".to_owned(),
+            name: "test".to_owned(),
+            scope: TrafficScope::PhysicalInterface,
+            is_up: true,
+            rx_bytes,
+            tx_bytes,
+        }
+    }
+
+    #[test]
+    fn calculates_rates_using_elapsed_time() {
+        let mut tracker = RateTracker::new();
+        let start = Instant::now();
+        tracker.update(vec![counters(1_000, 2_000)], start);
+        let samples = tracker.update(vec![counters(1_100, 2_200)], start + Duration::from_secs(2));
+
+        assert_eq!(samples[0].rx_bytes_per_sec, Some(50.0));
+        assert_eq!(samples[0].tx_bytes_per_sec, Some(100.0));
+        assert!(!samples[0].counter_rollback);
+    }
+
+    #[test]
+    fn suppresses_rates_and_flags_counter_rollback() {
+        let mut tracker = RateTracker::new();
+        let start = Instant::now();
+        tracker.update(vec![counters(1_000, 2_000)], start);
+        let samples = tracker.update(vec![counters(900, 1_900)], start + Duration::from_secs(1));
+
+        assert_eq!(samples[0].rx_bytes_per_sec, None);
+        assert_eq!(samples[0].tx_bytes_per_sec, None);
+        assert!(samples[0].rx_counter_rollback);
+        assert!(samples[0].tx_counter_rollback);
+        assert!(samples[0].counter_rollback);
+    }
 }

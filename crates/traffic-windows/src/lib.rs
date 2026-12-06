@@ -12,6 +12,7 @@ mod native {
 
     const IF_TYPE_ETHERNET_CSMACD: u32 = 6;
     const IF_TYPE_IEEE80211: u32 = 71;
+    const IF_OPER_STATUS_UP: i32 = 1;
 
     fn wide_string(value: &[u16]) -> String {
         let length = value.iter().position(|c| *c == 0).unwrap_or(value.len());
@@ -33,7 +34,7 @@ mod native {
                 interface_id: format!("luid:{}", row.InterfaceLuid.Value),
                 name: wide_string(&row.Alias),
                 scope: scope(row),
-                is_up: row.OperStatus != IF_OPER_STATUS(2),
+                is_up: row.OperStatus == IF_OPER_STATUS(IF_OPER_STATUS_UP),
                 rx_bytes: row.InOctets,
                 tx_bytes: row.OutOctets,
             })

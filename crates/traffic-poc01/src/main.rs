@@ -74,15 +74,18 @@ fn enrich_snapshot(
         .collect()
 }
 
-fn main() -> Result<()> {
-    let interval = std::env::args()
-        .skip(1)
-        .find_map(|arg| {
-            arg.strip_prefix("--interval-ms=")
-                .and_then(|v| v.parse().ok())
-        })
-        .unwrap_or(1_000_u64);
+fn parse_interval_ms(args: impl Iterator<Item = String>) -> u64 {
+    args.filter_map(|arg| {
+        arg.strip_prefix("--interval-ms=")
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|value| *value > 0)
+    })
+    .next()
+    .unwrap_or(1_000)
+}
 
+fn main() -> Result<()> {
+    let interval = parse_interval_ms(std::env::args().skip(1));
     println!("traffic PoC-01: Windows interface counters (Ctrl+C to stop)");
     let mut previous = HashMap::new();
     loop {
@@ -144,5 +147,22 @@ mod tests {
         assert!(samples[0].rx_counter_rollback);
         assert!(samples[0].tx_counter_rollback);
         assert!(samples[0].counter_rollback);
+    }
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::parse_interval_ms;
+
+    #[test]
+    fn accepts_positive_interval() {
+        let args = vec!["--interval-ms=250".to_owned()].into_iter();
+        assert_eq!(parse_interval_ms(args), 250);
+    }
+
+    #[test]
+    fn rejects_non_positive_or_invalid_intervals() {
+        let args = vec!["--interval-ms=0".to_owned(), "--interval-ms=bad".to_owned()].into_iter();
+        assert_eq!(parse_interval_ms(args), 1_000);
     }
 }

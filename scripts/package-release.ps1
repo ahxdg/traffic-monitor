@@ -29,7 +29,11 @@ if ([string]::IsNullOrWhiteSpace($version)) {
 $packageName = "traffic-monitor-$version-windows-x64"
 $sourceCommit = (& git -C $repoRoot rev-parse HEAD 2>$null).Trim()
 if ($LASTEXITCODE -ne 0 -or $sourceCommit -notmatch '^[0-9a-f]{40}$') { $sourceCommit = 'unknown' }
-$rustcExecutable = Join-Path (Split-Path $cargo) 'rustc.exe'
+if ([IO.Path]::IsPathRooted($cargo)) {
+    $rustcExecutable = Join-Path (Split-Path -Parent $cargo) 'rustc.exe'
+} else {
+    $rustcExecutable = 'rustc.exe'
+}
 $rustcVersion = (& $rustcExecutable --version 2>$null).Trim()
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($rustcVersion)) { $rustcVersion = 'unknown' }
 $cargoLockPath = Join-Path $repoRoot 'Cargo.lock'

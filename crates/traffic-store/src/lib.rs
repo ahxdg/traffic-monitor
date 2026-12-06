@@ -121,10 +121,11 @@ pub fn read_jsonl<T: DeserializeOwned>(path: impl AsRef<Path>) -> Result<Vec<T>>
     let mut records = Vec::new();
     for (index, line) in BufReader::new(file).lines().enumerate() {
         let line = line?;
+        let line = line.strip_prefix('\u{feff}').unwrap_or(&line);
         if line.trim().is_empty() {
             continue;
         }
-        let record = serde_json::from_str(&line)
+        let record = serde_json::from_str(line)
             .with_context(|| format!("failed to parse JSONL line {}", index + 1))?;
         records.push(record);
     }
@@ -165,6 +166,15 @@ mod tests {
         let mut writer = JsonlWriter::open(&path, None).unwrap();
         writer.write_line(r#"{"value": 7}"#).unwrap();
         drop(writer);
+        let records: Vec<Record> = read_jsonl(&path).unwrap();
+        assert_eq!(records, vec![Record { value: 7 }]);
+        remove_files(&path);
+    }
+
+    #[test]
+    fn reads_jsonl_with_utf8_bom() {
+        let path = temp_path();
+        fs::write(&path, b"\xEF\xBB\xBF{\"value\": 7}\n").unwrap();
         let records: Vec<Record> = read_jsonl(&path).unwrap();
         assert_eq!(records, vec![Record { value: 7 }]);
         remove_files(&path);

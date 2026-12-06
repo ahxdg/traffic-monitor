@@ -23,7 +23,11 @@ if ([string]::IsNullOrWhiteSpace($version)) {
     throw "version must not be empty"
 }
 $packageName = "traffic-monitor-$version-windows-x64"
-$distRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDirectory))
+if ([IO.Path]::IsPathRooted($OutputDirectory)) {
+    $distRoot = [IO.Path]::GetFullPath($OutputDirectory)
+} else {
+    $distRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDirectory))
+}
 $staging = Join-Path $distRoot $packageName
 $archive = Join-Path $distRoot "$packageName.zip"
 

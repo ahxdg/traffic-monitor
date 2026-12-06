@@ -3,7 +3,7 @@ use std::{
     fs::{File, OpenOptions},
     io::{self, Write},
     path::PathBuf,
-    thread,
+    sync::mpsc,
     time::Duration,
 };
 use traffic_common::RateTracker;
@@ -53,6 +53,10 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let interval = parse_interval_ms(args.iter().cloned());
     let mut output = open_output(parse_output_path(args.iter().cloned()))?;
+    let (shutdown_tx, shutdown_rx) = mpsc::channel();
+    ctrlc::set_handler(move || {
+        let _ = shutdown_tx.send(());
+    })?;
 
     println!("traffic PoC-01: Windows interface counters (Ctrl+C to stop)");
     let mut tracker = RateTracker::new();
@@ -61,10 +65,15 @@ fn main() -> Result<()> {
         let enriched = tracker.update(snapshot, std::time::Instant::now());
         let json = serde_json::to_string(&enriched)?;
         write_snapshot(&mut output, &json)?;
-        thread::sleep(Duration::from_millis(interval));
+        if shutdown_rx
+            .recv_timeout(Duration::from_millis(interval))
+            .is_ok()
+        {
+            break;
+        }
     }
+    Ok(())
 }
-
 #[cfg(test)]
 mod cli_tests {
     use super::{parse_interval_ms, parse_output_path};

@@ -162,7 +162,7 @@ jobs:
           Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
           Set-Content -LiteralPath (Join-Path $source "traffic-monitor.example.json") -Encoding utf8NoBOM -Value '{ invalid'
           try {
-            .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
+            .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask 2>$null
             throw "invalid configuration was unexpectedly accepted"
           } catch {
             if (Test-Path -LiteralPath $target) { throw "failed installation left target directory behind" }
@@ -181,7 +181,7 @@ jobs:
           Set-Content -LiteralPath (Join-Path $target "traffic-monitor.json") -Encoding utf8NoBOM -Value '{ invalid'
           $installFailed = $false
           try {
-            .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask
+            .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask 2>$null
           } catch {
             $installFailed = $true
           }

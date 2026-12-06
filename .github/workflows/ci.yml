@@ -98,7 +98,8 @@ jobs:
           Set-Content -LiteralPath (Join-Path $target "traffic-monitor.json") -Value '{"interval_ms":2000,"once":false,"output":"custom.jsonl","max_output_bytes":10485760,"max_output_backups":3,"scope":"all","up_only":false}'
           .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -NoStart -SkipTask
           $preservedConfig = Get-Content -LiteralPath (Join-Path $target "traffic-monitor.json") -Raw | ConvertFrom-Json
-          if ($preservedConfig.interval_ms -ne 2000 -or $preservedConfig.scope -ne "all") { throw "existing configuration was overwritten" }          .\scripts\install-release.ps1 -Action uninstall -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
+          if ($preservedConfig.interval_ms -ne 2000 -or $preservedConfig.scope -ne "all") { throw "existing configuration was overwritten" }
+          .\scripts\install-release.ps1 -Action uninstall -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
           if (Test-Path -LiteralPath (Join-Path $target "traffic-poc01.exe")) { throw "collector was not uninstalled" }
           if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-monitor.json"))) { throw "config was not preserved" }
       - name: Verify installer rollback on invalid config

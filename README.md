@@ -118,7 +118,7 @@ powershell -ExecutionPolicy Bypass -File scripts/package-release.ps1
 ## CI
 
 The Windows CI workflow runs formatting, tests, release build, and packaging checks.
-CI also runs a Windows collection-to-query smoke test.
+CI also runs Windows collection-to-query and rotated-history query smoke tests.
 Copy `traffic-monitor.example.json` to `traffic-monitor.json` and run `--validate-config` before collection.
 Push a `v*` tag to produce a downloadable tagged build artifact.
 The release package includes the MIT `LICENSE` file.

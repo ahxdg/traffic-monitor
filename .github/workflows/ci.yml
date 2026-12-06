@@ -40,6 +40,17 @@ jobs:
           }
           Write-Output "validated snapshot_count=$($summary.snapshot_count)"
 
+      - name: Run rotated history query smoke test
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP "traffic-monitor-rotated.jsonl"
+          cargo run -p traffic-poc01 -- --once --output=$output
+          Copy-Item -LiteralPath $output -Destination "$output.1"
+          $summary = cargo run -p traffic-query -- --input=$output --backups=1 --limit=2 --summary | ConvertFrom-Json
+          if ($summary.snapshot_count -ne 2) {
+            throw "unexpected rotated snapshot count: $($summary.snapshot_count)"
+          }
+          Write-Output "validated rotated snapshot_count=$($summary.snapshot_count)"
       - name: Package release
         shell: pwsh
         run: .\scripts\package-release.ps1 -OutputDirectory dist

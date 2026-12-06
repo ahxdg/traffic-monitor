@@ -101,3 +101,9 @@ Build optimized workspace binaries:
 ```powershell
 cargo build --workspace --release
 ```
+
+Package Windows release binaries:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/package-release.ps1
+```

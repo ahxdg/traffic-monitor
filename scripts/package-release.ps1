@@ -1,0 +1,36 @@
+[CmdletBinding()]
+param(
+    [string]$OutputDirectory = "dist"
+)
+
+$ErrorActionPreference = "Stop"
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$cargo = "C:\Users\wenquan\.cargo\bin\cargo.exe"
+if (-not (Test-Path -LiteralPath $cargo)) {
+    $cargo = "cargo.exe"
+}
+
+$versionLine = Get-Content -LiteralPath (Join-Path $repoRoot "Cargo.toml") | Where-Object { $_ -match '^version\s*=\s*"([^"]+)"' } | Select-Object -First 1
+if ($versionLine -notmatch '^version\s*=\s*"([^"]+)"') {
+    throw "unable to determine workspace version"
+}
+$version = $Matches[1]
+$packageName = "traffic-monitor-$version-windows-x64"
+$distRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDirectory))
+$staging = Join-Path $distRoot $packageName
+$archive = Join-Path $distRoot "$packageName.zip"
+
+& $cargo build --workspace --release
+if ($LASTEXITCODE -ne 0) {
+    throw "release build failed with exit code $LASTEXITCODE"
+}
+
+New-Item -ItemType Directory -Force -Path $staging | Out-Null
+Copy-Item -LiteralPath (Join-Path $repoRoot "target\release\traffic-poc01.exe") -Destination $staging -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot "target\release\traffic-query.exe") -Destination $staging -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot "README.md") -Destination $staging -Force
+if (Test-Path -LiteralPath $archive) {
+    Remove-Item -LiteralPath $archive -Force
+}
+Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $archive -CompressionLevel Optimal
+Write-Output "created $archive"

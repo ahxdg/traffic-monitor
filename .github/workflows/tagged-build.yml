@@ -26,7 +26,9 @@ jobs:
 
       - name: Package release
         shell: pwsh
-        run: .\scripts\package-release.ps1 -OutputDirectory dist
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          .\scripts\package-release.ps1 -OutputDirectory dist -Version $version
 
       - name: Upload tagged build artifact
         uses: actions/upload-artifact@v4

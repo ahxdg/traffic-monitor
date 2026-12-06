@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$OutputDirectory = "dist"
+    [string]$OutputDirectory = "dist",
+    [string]$Version
 )
 
 $ErrorActionPreference = "Stop"
@@ -10,11 +11,17 @@ if (-not (Test-Path -LiteralPath $cargo)) {
     $cargo = "cargo.exe"
 }
 
-$versionLine = Get-Content -LiteralPath (Join-Path $repoRoot "Cargo.toml") | Where-Object { $_ -match '^version\s*=\s*"([^"]+)"' } | Select-Object -First 1
-if ($versionLine -notmatch '^version\s*=\s*"([^"]+)"') {
-    throw "unable to determine workspace version"
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $versionLine = Get-Content -LiteralPath (Join-Path $repoRoot "Cargo.toml") | Where-Object { $_ -match '^version\s*=\s*"([^"]+)"' } | Select-Object -First 1
+    if ($versionLine -notmatch '^version\s*=\s*"([^"]+)"') {
+        throw "unable to determine workspace version"
+    }
+    $Version = $Matches[1]
 }
-$version = $Matches[1]
+$version = $Version.TrimStart('v')
+if ([string]::IsNullOrWhiteSpace($version)) {
+    throw "version must not be empty"
+}
 $packageName = "traffic-monitor-$version-windows-x64"
 $distRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDirectory))
 $staging = Join-Path $distRoot $packageName

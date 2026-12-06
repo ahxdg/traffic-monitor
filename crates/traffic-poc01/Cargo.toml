@@ -10,3 +10,4 @@ ctrlc.workspace = true
 serde_json.workspace = true
 traffic-common = { path = '../traffic-common' }
 traffic-windows = { path = '../traffic-windows' }
+traffic-store = { path = '../traffic-store' }

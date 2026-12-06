@@ -201,7 +201,15 @@ dependencies = [
  "ctrlc",
  "serde_json",
  "traffic-common",
+ "traffic-store",
  "traffic-windows",
+]
+
+[[package]]
+name = "traffic-store"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
 ]
 
 [[package]]

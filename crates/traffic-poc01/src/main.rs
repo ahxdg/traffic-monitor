@@ -1,18 +1,12 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::{
-    fs::{File, OpenOptions},
-    io::{self, Seek, SeekFrom, Write},
+    io::{self, Write},
     path::PathBuf,
     sync::mpsc,
     time::Duration,
 };
 use traffic_common::{InterfaceCounters, RateTracker, TrafficScope};
-
-struct JsonlOutput {
-    file: File,
-    bytes_written: u64,
-    max_bytes: Option<u64>,
-}
+use traffic_store::JsonlWriter;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ScopeFilter {
@@ -41,6 +35,7 @@ fn filter_snapshot(snapshot: Vec<InterfaceCounters>, scope: ScopeFilter) -> Vec<
         })
         .collect()
 }
+
 fn parse_interval_ms(args: impl Iterator<Item = String>) -> u64 {
     args.filter_map(|arg| {
         arg.strip_prefix("--interval-ms=")
@@ -69,46 +64,16 @@ fn parse_max_output_bytes(args: impl Iterator<Item = String>) -> Option<u64> {
     .next()
 }
 
-fn open_output(path: Option<PathBuf>, max_bytes: Option<u64>) -> Result<Option<JsonlOutput>> {
-    path.map(|path| {
-        let file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .with_context(|| format!("failed to open output file {}", path.display()))?;
-        let bytes_written = file.metadata()?.len();
-        Ok(JsonlOutput {
-            file,
-            bytes_written,
-            max_bytes,
-        })
-    })
-    .transpose()
-}
-
-fn write_snapshot(output: &mut Option<JsonlOutput>, json: &str) -> Result<()> {
-    let line = format!("{json}\n");
+fn write_snapshot(output: &mut Option<JsonlWriter>, json: &str) -> Result<()> {
     match output {
-        Some(output) => {
-            if let Some(max_bytes) = output.max_bytes {
-                if output.bytes_written > 0 && output.bytes_written + line.len() as u64 > max_bytes
-                {
-                    output.file.set_len(0)?;
-                    output.file.seek(SeekFrom::Start(0))?;
-                    output.bytes_written = 0;
-                }
-            }
-            output.file.write_all(line.as_bytes())?;
-            output.file.flush()?;
-            output.bytes_written += line.len() as u64;
-        }
+        Some(writer) => writer.write_line(json),
         None => {
             let mut stdout = io::stdout().lock();
-            stdout.write_all(line.as_bytes())?;
+            writeln!(stdout, "{json}")?;
             stdout.flush()?;
+            Ok(())
         }
     }
-    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -118,7 +83,9 @@ fn main() -> Result<()> {
     let scope = parse_scope(args.iter().cloned());
     let output_path = parse_output_path(args.iter().cloned());
     let max_output_bytes = parse_max_output_bytes(args.iter().cloned());
-    let mut output = open_output(output_path, max_output_bytes)?;
+    let mut output = output_path
+        .map(|path| JsonlWriter::open(path, max_output_bytes))
+        .transpose()?;
     let (shutdown_tx, shutdown_rx) = mpsc::channel();
     ctrlc::set_handler(move || {
         let _ = shutdown_tx.send(());
@@ -141,7 +108,6 @@ fn main() -> Result<()> {
     }
     Ok(())
 }
-
 #[cfg(test)]
 mod cli_tests {
     use super::{

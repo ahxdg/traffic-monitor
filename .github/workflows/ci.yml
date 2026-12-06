@@ -76,6 +76,22 @@ jobs:
           .\scripts\install-release.ps1 -Action uninstall -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
           if (Test-Path -LiteralPath (Join-Path $target "traffic-poc01.exe")) { throw "collector was not uninstalled" }
           if (-not (Test-Path -LiteralPath (Join-Path $target "traffic-monitor.json"))) { throw "config was not preserved" }
+      - name: Verify installer rollback on invalid config
+        shell: pwsh
+        run: |
+          $archive = Get-ChildItem -LiteralPath dist -Filter *.zip | Select-Object -First 1
+          $source = Join-Path $env:RUNNER_TEMP "traffic-monitor-invalid-package"
+          $target = Join-Path $env:RUNNER_TEMP "traffic-monitor-invalid-install"
+          if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Recurse -Force }
+          if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $source
+          Set-Content -LiteralPath (Join-Path $source "traffic-monitor.example.json") -Value '{ invalid'
+          try {
+            .\scripts\install-release.ps1 -Action install -SourceDirectory $source -InstallDirectory $target -TaskName TrafficMonitorCi -SkipTask
+            throw "invalid configuration was unexpectedly accepted"
+          } catch {
+            if (Test-Path -LiteralPath $target) { throw "failed installation left target directory behind" }
+          }
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:
